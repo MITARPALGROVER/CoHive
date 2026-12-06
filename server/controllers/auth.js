@@ -1,6 +1,8 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import Student from "../models/Student.js";
+import ClassModel from "../models/Class.js";
+import Subject from "../models/Subject.js";
 import { makeAlias, normalizeAlias, isValidAlias } from "../utils/alias.js";
 
 function signToken(student) {
@@ -62,6 +64,13 @@ export async function register(req, res) {
     ? anonymousName.trim()
     : null;
 
+  // Link matching class and subjects if the class code exists
+  const cleanGroup = group.trim();
+  const matchedClass = await ClassModel.findOne({ code: cleanGroup.toUpperCase() }).lean();
+  const matchedSubjects = matchedClass
+    ? await Subject.find({ classRefs: matchedClass._id }).select("_id").lean()
+    : [];
+
   // A unique index is the final authority; retry generated aliases on collision.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const alias = requestedAlias || makeAlias();
@@ -73,9 +82,11 @@ export async function register(req, res) {
         rollNumber: cleanRoll,
         email: cleanEmail,
         passwordHash,
-        group: group.trim(),
+        group: cleanGroup,
         anonymousName: alias,
         anonymousNameKey: aliasKey,
+        classRef: matchedClass?._id || null,
+        subjectRefs: matchedSubjects.map((s) => s._id),
       });
       return sendAuthResponse(res, student, 201);
     } catch (error) {
@@ -94,14 +105,21 @@ export async function register(req, res) {
 }
 
 export async function login(req, res) {
-  const { email, password } = req.body || {};
-  if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
-    return res.status(400).json({ message: "Email and password are required." });
+  const { email, rollNo, identifier, password } = req.body || {};
+  const rawLogin = identifier || rollNo || email;
+
+  if (typeof rawLogin !== "string" || typeof password !== "string" || !rawLogin.trim() || !password) {
+    return res.status(400).json({ message: "Email or roll number and password are required." });
   }
 
-  const student = await Student.findOne({ email: email.trim().toLowerCase() }).select("+passwordHash");
+  const clean = rawLogin.trim();
+  const query = clean.includes("@")
+    ? { email: clean.toLowerCase() }
+    : { rollNumber: clean.toUpperCase() };
+
+  const student = await Student.findOne(query).select("+passwordHash");
   if (!student || !student.isActive || !(await bcrypt.compare(password, student.passwordHash))) {
-    return res.status(401).json({ message: "Incorrect email or password." });
+    return res.status(401).json({ message: "Incorrect credentials or password." });
   }
 
   return sendAuthResponse(res, student);

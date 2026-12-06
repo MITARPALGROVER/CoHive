@@ -1,28 +1,44 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
+import { useSocket } from "../context/SocketContext.jsx";
 import api, { readableError } from "../lib/api.js";
 import { canClusterMessages, formatDateDivider, isSameDay } from "../lib/utils.js";
-import ChatSidebar, { CHANNELS } from "../components/chat/ChatSidebar.jsx";
+import ChatSidebar, {
+  DEFAULT_GLOBAL_CHANNELS,
+  mapChannelItem,
+} from "../components/chat/ChatSidebar.jsx";
 import ChatHeader from "../components/chat/ChatHeader.jsx";
 import MessageItem from "../components/chat/MessageItem.jsx";
 import MessageComposer from "../components/chat/MessageComposer.jsx";
 import DeleteModal from "../components/chat/DeleteModal.jsx";
 import ProfileModal from "../components/profile/ProfileModal.jsx";
+import FeedView from "../components/feed/FeedView.jsx";
+import PollsPanel from "../components/polls/PollsPanel.jsx";
+import AdminPanel from "../components/admin/AdminPanel.jsx";
 import { MessageStreamSkeleton } from "../components/ui/Skeleton.jsx";
 import "./ChatPage.css";
 
 export default function ChatPage() {
   const { user, logout, updateUser } = useAuth();
+  const { socket, isConnected } = useSocket();
 
+  const [channels, setChannels] = useState(DEFAULT_GLOBAL_CHANNELS);
   const [channel, setChannel] = useState("general");
+  const [activeTab, setActiveTab] = useState("chat");
+  const [isAdminView, setIsAdminView] = useState(false);
+
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [onlineCount, setOnlineCount] = useState(0);
+  const [typingUsers, setTypingUsers] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
 
-  // Modals & Active Edit State
+  // Modals & Active Edit/Reply State
   const [editingId, setEditingId] = useState(null);
+  const [replyingTo, setReplyingTo] = useState(null);
   const [pendingDeleteMsg, setPendingDeleteMsg] = useState(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -30,28 +46,34 @@ export default function ChatPage() {
   const bottomRef = useRef(null);
   const scrollAreaRef = useRef(null);
   const isPinnedToBottomRef = useRef(true);
-  const activeChannel = CHANNELS.find((item) => item.id === channel) || CHANNELS[0];
 
-  // Online / Offline monitor
+  const activeChannel =
+    channels.find((item) => item.id === channel) || DEFAULT_GLOBAL_CHANNELS[0];
+
+  const canModerate = user?.role === "admin" || user?.role === "moderator";
+  const canAnnounce = ["teacher", "moderator", "admin"].includes(user?.role);
+
+  // Load user's global + subject channels
   useEffect(() => {
-    function handleOnline() {
-      setIsOnline(true);
-      loadMessages(false);
-    }
-    function handleOffline() {
-      setIsOnline(false);
-    }
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
+    let mounted = true;
+    api
+      .get("/channels")
+      .then(({ data }) => {
+        if (!mounted || !Array.isArray(data?.channels) || data.channels.length === 0) return;
+        setChannels(data.channels.map(mapChannelItem));
+      })
+      .catch(() => {
+        // Keep default global channels on fallback
+      });
     return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
+      mounted = false;
     };
-  }, []);
+  }, [user?._id]);
 
-  // Fetch messages
+  // Fetch messages for the active channel
   const loadMessages = useCallback(
     async (showSkeleton = true) => {
+      if (isAdminView) return;
       if (showSkeleton) setLoading(true);
 
       try {
@@ -71,25 +93,94 @@ export default function ChatPage() {
         if (showSkeleton) setLoading(false);
       }
     },
-    [channel]
+    [channel, isAdminView]
   );
 
-  // Channel change effect
+  // Online / Offline monitor
   useEffect(() => {
-    loadMessages(true);
+    function handleOnline() {
+      setIsOnline(true);
+      loadMessages(false);
+    }
+    function handleOffline() {
+      setIsOnline(false);
+    }
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
   }, [loadMessages]);
 
-  // Background polling (every 5 seconds)
+  // Load messages when switching channel
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (navigator.onLine) {
-        loadMessages(false);
-      }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [loadMessages]);
+    if (!isAdminView && activeTab === "chat") {
+      loadMessages(true);
+    }
+  }, [loadMessages, isAdminView, activeTab]);
 
-  // Track whether user is near the bottom so composer resize & updates keep last message visible
+  // Socket.IO room subscription & real-time chat events
+  useEffect(() => {
+    if (!socket || isAdminView) return;
+
+    socket.emit("channel:join", channel);
+    setTypingUsers([]);
+
+    function onMessageNew(msg) {
+      if (msg.channel !== channel) return;
+      setMessages((prev) => (prev.some((m) => m._id === msg._id) ? prev : [...prev, msg]));
+    }
+
+    function onMessageUpdated(msg) {
+      if (msg.channel !== channel) return;
+      setMessages((prev) => prev.map((m) => (m._id === msg._id ? msg : m)));
+    }
+
+    function onMessageReaction(msg) {
+      if (msg.channel !== channel) return;
+      setMessages((prev) => prev.map((m) => (m._id === msg._id ? msg : m)));
+    }
+
+    function onMessageDeleted({ messageId, channel: ch }) {
+      if (ch !== channel) return;
+      setMessages((prev) => prev.filter((m) => m._id !== messageId));
+    }
+
+    function onPresence({ channel: ch, onlineCount: count }) {
+      if (ch === channel) setOnlineCount(count);
+    }
+
+    function onTypingUpdate({ channel: ch, userId, anonymousName, isTyping }) {
+      if (ch !== channel || String(userId) === String(user?._id)) return;
+      setTypingUsers((prev) => {
+        if (isTyping) {
+          return prev.some((u) => u.userId === userId)
+            ? prev
+            : [...prev, { userId, anonymousName }];
+        }
+        return prev.filter((u) => u.userId !== userId);
+      });
+    }
+
+    socket.on("message:new", onMessageNew);
+    socket.on("message:updated", onMessageUpdated);
+    socket.on("message:reaction", onMessageReaction);
+    socket.on("message:deleted", onMessageDeleted);
+    socket.on("channel:presence", onPresence);
+    socket.on("typing:update", onTypingUpdate);
+
+    return () => {
+      socket.emit("channel:leave", channel);
+      socket.off("message:new", onMessageNew);
+      socket.off("message:updated", onMessageUpdated);
+      socket.off("message:reaction", onMessageReaction);
+      socket.off("message:deleted", onMessageDeleted);
+      socket.off("channel:presence", onPresence);
+      socket.off("typing:update", onTypingUpdate);
+    };
+  }, [socket, channel, isAdminView, user?._id]);
+
   function handleMessagesScroll() {
     const el = scrollAreaRef.current;
     if (!el) return;
@@ -97,7 +188,6 @@ export default function ChatPage() {
     isPinnedToBottomRef.current = distanceFromBottom < 100;
   }
 
-  // Keep pinned to bottom when container resizes (e.g. composer expands multi-line)
   useEffect(() => {
     const el = scrollAreaRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -109,34 +199,34 @@ export default function ChatPage() {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [loading]);
+  }, [loading, activeTab, isAdminView]);
 
-  // Auto-scroll to bottom when channel finishes loading or messages arrive
   useEffect(() => {
-    if (loading) return;
+    if (loading || activeTab !== "chat" || isAdminView) return;
     const el = scrollAreaRef.current;
     if (!el) return;
     if (isPinnedToBottomRef.current) {
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     }
-  }, [messages.length, loading]);
+  }, [messages.length, loading, activeTab, isAdminView]);
 
-  // Always snap to bottom when switching channels
   useEffect(() => {
     isPinnedToBottomRef.current = true;
+    setReplyingTo(null);
+    setSearchQuery("");
   }, [channel]);
 
-  // Send message with optimistic update
-  async function handleSendMessage(content) {
+  async function handleSendMessage(content, meta = {}) {
     setError("");
-
-    // Optimistic temporary message
     const tempId = `temp-${Date.now()}`;
     const optimisticMsg = {
       _id: tempId,
       authorId: user?._id,
       anonymousName: user?.anonymousName || "You",
+      authorRole: user?.role || "student",
       channel,
+      type: meta.type || "message",
+      announcementMeta: meta.announcementMeta,
       content,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -146,26 +236,30 @@ export default function ChatPage() {
     setMessages((prev) => [...prev, optimisticMsg]);
 
     try {
-      const { data } = await api.post("/messages", { channel, content });
+      const { data } = await api.post("/messages", {
+        channel,
+        content,
+        type: meta.type,
+        announcementMeta: meta.announcementMeta,
+        replyToId: meta.replyToId,
+      });
       if (data?.message) {
-        setMessages((prev) =>
-          prev.map((m) => (m._id === tempId ? data.message : m))
-        );
+        setMessages((prev) => {
+          const withoutDup = prev.filter((m) => m._id !== data.message._id);
+          return withoutDup.map((m) => (m._id === tempId ? data.message : m));
+        });
       }
     } catch (err) {
-      // Revert optimistic message on failure
       setMessages((prev) => prev.filter((m) => m._id !== tempId));
       setError(readableError(err));
     }
   }
 
-  // Edit message
   async function handleSaveEdit(messageId, nextContent) {
     try {
       const { data } = await api.patch(`/messages/${messageId}`, {
         content: nextContent,
       });
-
       setMessages((prev) =>
         prev.map((m) => (m._id === messageId ? data.message : m))
       );
@@ -176,7 +270,19 @@ export default function ChatPage() {
     }
   }
 
-  // Delete message
+  async function handleToggleReaction(messageId, emoji) {
+    try {
+      const { data } = await api.post(`/messages/${messageId}/react`, { emoji });
+      if (data?.message) {
+        setMessages((prev) =>
+          prev.map((m) => (m._id === messageId ? data.message : m))
+        );
+      }
+    } catch (err) {
+      setError(readableError(err));
+    }
+  }
+
   async function handleConfirmDelete(messageId) {
     try {
       await api.delete(`/messages/${messageId}`);
@@ -188,14 +294,30 @@ export default function ChatPage() {
     }
   }
 
+  const visibleMessages = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return messages;
+    return messages.filter(
+      (m) =>
+        (m.content || "").toLowerCase().includes(q) ||
+        (m.anonymousName || "").toLowerCase().includes(q)
+    );
+  }, [messages, searchQuery]);
+
   return (
     <div className="chat-app-shell">
-      {/* Sidebar Navigation */}
       <ChatSidebar
+        channels={channels}
         activeChannel={channel}
+        isAdminView={isAdminView}
         onSelectChannel={(nextId) => {
+          setIsAdminView(false);
           setChannel(nextId);
           setEditingId(null);
+          setError("");
+        }}
+        onSelectAdmin={() => {
+          setIsAdminView(true);
           setError("");
         }}
         user={user}
@@ -205,118 +327,154 @@ export default function ChatPage() {
         onClose={() => setIsMobileSidebarOpen(false)}
       />
 
-      {/* Main Chat Stage */}
       <main className="chat-viewport">
         <ChatHeader
           channelInfo={activeChannel}
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          isAdminView={isAdminView}
           onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
           onOpenProfile={() => setIsProfileOpen(true)}
           isOnline={isOnline}
+          isSocketConnected={isConnected}
+          onlineCount={onlineCount}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
         />
 
-        {/* Messages Stream */}
-        {loading ? (
+        {isAdminView ? (
+          <AdminPanel user={user} />
+        ) : activeTab === "feed" ? (
+          <FeedView channel={channel} user={user} />
+        ) : activeTab === "polls" ? (
+          <PollsPanel channel={channel} user={user} />
+        ) : loading ? (
           <MessageStreamSkeleton count={5} />
         ) : (
-          <section
-            ref={scrollAreaRef}
-            onScroll={handleMessagesScroll}
-            className="messages-scroll-area"
-            aria-label={`#${activeChannel.label} conversation`}
-          >
-            {/* Top Channel Introduction Banner (Scrolls naturally) */}
-            <div className="feed-intro-card">
-              <div className="feed-intro-icon">
-                <activeChannel.icon size={24} />
-              </div>
-              <div>
-                <h2>Welcome to #{activeChannel.label}</h2>
-                <p>
-                  {channel === "general"
-                    ? "Ask questions, share ideas, or talk about campus life anonymously."
-                    : channel === "complaints"
-                    ? "Raise campus grievances constructively. Keep it civil and respect privacy."
-                    : "Discover student clubs, workshops, hackathons, and campus events."}
-                </p>
-              </div>
-            </div>
-
-            {/* Error Notification */}
-            {error && (
-              <div
-                className="alert-banner error"
-                style={{ position: "sticky", top: "8px", zIndex: 10 }}
-              >
-                <span>{error}</span>
-                <button
-                  type="button"
-                  className="btn-icon"
-                  style={{ marginLeft: "auto", width: "24px", height: "24px" }}
-                  onClick={() => setError("")}
-                  aria-label="Dismiss error"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            )}
-
-            {/* Empty State */}
-            {messages.length === 0 ? (
-              <div className="feed-empty-state">
-                <div className="empty-icon-wrap">
-                  <MessageCircle size={28} />
+          <>
+            <section
+              ref={scrollAreaRef}
+              onScroll={handleMessagesScroll}
+              className="messages-scroll-area"
+              aria-label={`#${activeChannel.label} conversation`}
+            >
+              <div className="feed-intro-card">
+                <div className="feed-intro-icon">
+                  <activeChannel.icon size={24} />
                 </div>
-                <h3>Quiet in #{activeChannel.label}</h3>
-                <p>
-                  Be the first to break the ice! Your real name stays private.
-                </p>
+                <div>
+                  <h2>Welcome to #{activeChannel.label}</h2>
+                  <p>{activeChannel.description}</p>
+                </div>
               </div>
-            ) : (
-              messages.map((msg, index) => {
-                const prevMsg = messages[index - 1];
-                const showDateDivider = !prevMsg || !isSameDay(prevMsg.createdAt, msg.createdAt);
-                const isClustered = !showDateDivider && canClusterMessages(prevMsg, msg);
-                const isOwn = String(msg.authorId || msg.author?._id || "") === String(user?._id || "");
 
-                return (
-                  <React.Fragment key={msg._id}>
-                    {showDateDivider && (
-                      <div className="date-divider" role="separator">
-                        <span className="date-divider-pill">
-                          {formatDateDivider(msg.createdAt)}
-                        </span>
-                      </div>
-                    )}
+              {error && (
+                <div
+                  className="alert-banner error"
+                  style={{ position: "sticky", top: "8px", zIndex: 10 }}
+                >
+                  <span>{error}</span>
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    style={{ marginLeft: "auto", width: "24px", height: "24px" }}
+                    onClick={() => setError("")}
+                    aria-label="Dismiss error"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
 
-                    <MessageItem
-                      message={msg}
-                      isOwn={isOwn}
-                      isLeadInGroup={!isClustered}
-                      isEditing={editingId === msg._id}
-                      onStartEdit={(id) => setEditingId(id)}
-                      onCancelEdit={() => setEditingId(null)}
-                      onSaveEdit={handleSaveEdit}
-                      onRequestDelete={(target) => setPendingDeleteMsg(target)}
-                    />
-                  </React.Fragment>
-                );
-              })
+              {visibleMessages.length === 0 ? (
+                <div className="feed-empty-state">
+                  <div className="empty-icon-wrap">
+                    <MessageCircle size={28} />
+                  </div>
+                  <h3>
+                    {searchQuery
+                      ? `No messages matching "${searchQuery}"`
+                      : `Quiet in #${activeChannel.label}`}
+                  </h3>
+                  <p>
+                    {searchQuery
+                      ? "Try a different keyword or clear the filter."
+                      : "Be the first to break the ice! Your real name stays private."}
+                  </p>
+                </div>
+              ) : (
+                visibleMessages.map((msg, index) => {
+                  const prevMsg = visibleMessages[index - 1];
+                  const showDateDivider =
+                    !prevMsg || !isSameDay(prevMsg.createdAt, msg.createdAt);
+                  const isClustered =
+                    !showDateDivider && canClusterMessages(prevMsg, msg);
+                  const isOwn =
+                    String(msg.authorId || msg.author?._id || "") ===
+                    String(user?._id || "");
+
+                  return (
+                    <React.Fragment key={msg._id}>
+                      {showDateDivider && (
+                        <div className="date-divider" role="separator">
+                          <span className="date-divider-pill">
+                            {formatDateDivider(msg.createdAt)}
+                          </span>
+                        </div>
+                      )}
+
+                      <MessageItem
+                        message={msg}
+                        isOwn={isOwn}
+                        canModerate={canModerate}
+                        currentUserId={user?._id}
+                        isLeadInGroup={!isClustered}
+                        isEditing={editingId === msg._id}
+                        onStartEdit={(id) => setEditingId(id)}
+                        onCancelEdit={() => setEditingId(null)}
+                        onSaveEdit={handleSaveEdit}
+                        onRequestDelete={(target) => setPendingDeleteMsg(target)}
+                        onReply={(target) => setReplyingTo(target)}
+                        onReact={handleToggleReaction}
+                      />
+                    </React.Fragment>
+                  );
+                })
+              )}
+
+              <div ref={bottomRef} style={{ height: "1px" }} />
+            </section>
+
+            {typingUsers.length > 0 && (
+              <div
+                style={{
+                  padding: "4px 20px",
+                  fontSize: "12px",
+                  color: "#a5b4fc",
+                  fontStyle: "italic",
+                }}
+                aria-live="polite"
+              >
+                {typingUsers.map((u) => u.anonymousName).join(", ")}{" "}
+                {typingUsers.length === 1 ? "is" : "are"} typing...
+              </div>
             )}
 
-            <div ref={bottomRef} style={{ height: "1px" }} />
-          </section>
+            <MessageComposer
+              channelName={activeChannel.label}
+              userAlias={user?.anonymousName}
+              canAnnounce={canAnnounce}
+              replyingTo={replyingTo}
+              onCancelReply={() => setReplyingTo(null)}
+              onTypingStart={() => socket?.emit("typing:start", { channel })}
+              onTypingStop={() => socket?.emit("typing:stop", { channel })}
+              onSend={handleSendMessage}
+              disabled={!isOnline}
+            />
+          </>
         )}
-
-        {/* Message Input Dock */}
-        <MessageComposer
-          channelName={activeChannel.label}
-          userAlias={user?.anonymousName}
-          onSend={handleSendMessage}
-          disabled={!isOnline}
-        />
       </main>
 
-      {/* Delete Confirmation Modal */}
       <DeleteModal
         isOpen={!!pendingDeleteMsg}
         message={pendingDeleteMsg}
@@ -324,7 +482,6 @@ export default function ChatPage() {
         onConfirm={handleConfirmDelete}
       />
 
-      {/* Student Profile & Settings Modal */}
       <ProfileModal
         isOpen={isProfileOpen}
         onClose={() => setIsProfileOpen(false)}

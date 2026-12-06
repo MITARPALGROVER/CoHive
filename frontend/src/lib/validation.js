@@ -14,6 +14,13 @@ export function validateEmail(value) {
   return "";
 }
 
+export function validateIdentifier(value) {
+  const clean = (value || "").trim();
+  if (!clean) return "Email or roll number is required.";
+  if (clean.includes("@")) return validateEmail(clean);
+  return validateRollNumber(clean);
+}
+
 export function validatePassword(value, { isRegister = false } = {}) {
   const raw = value || "";
   if (!raw) return "Password is required.";

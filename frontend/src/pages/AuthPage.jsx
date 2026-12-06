@@ -19,6 +19,7 @@ import {
   validateAlias,
   validateEmail,
   validateGroup,
+  validateIdentifier,
   validateName,
   validatePassword,
   validateRollNumber,
@@ -66,7 +67,7 @@ export default function AuthPage({ mode }) {
       case "group":
         return isRegister ? validateGroup(value) : "";
       case "email":
-        return validateEmail(value);
+        return isRegister ? validateEmail(value) : validateIdentifier(value);
       case "password":
         return validatePassword(value, { isRegister });
       case "anonymousName":
@@ -155,7 +156,7 @@ export default function AuthPage({ mode }) {
         });
       } else {
         await login({
-          email: form.email.trim().toLowerCase(),
+          identifier: form.email.trim(),
           password: form.password,
         });
       }
@@ -276,15 +277,15 @@ export default function AuthPage({ mode }) {
 
             {!isRegister && (
               <Input
-                label="Student Email"
-                type="email"
+                label="Email or Roll Number"
+                type="text"
                 name="email"
                 value={form.email}
                 onChange={update}
                 onBlur={handleBlur}
                 error={fieldErrors.email}
-                placeholder="you@college.edu"
-                autoComplete="email"
+                placeholder="e.g. 2410991517 or you@college.edu"
+                autoComplete="username"
                 required
                 maxLength={254}
               />
@@ -381,6 +382,42 @@ export default function AuthPage({ mode }) {
               {isRegister ? "Log In" : "Register"}
             </Link>
           </p>
+
+          {!isRegister && (
+            <div style={{ marginTop: "14px", paddingTop: "12px", borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+              <div style={{ fontSize: "11px", color: "var(--cc-text-muted, #94a3b8)", marginBottom: "6px", fontWeight: 600 }}>
+                Demo Accounts (click to fill):
+              </div>
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                {[
+                  { label: "Student", id: "2410991517", pw: "2410991517" },
+                  { label: "Teacher", id: "TCH001", pw: "teacher@123" },
+                  { label: "Admin", id: "ADMIN001", pw: "admin@voxcampus" },
+                ].map((demo) => (
+                  <button
+                    key={demo.label}
+                    type="button"
+                    onClick={() => {
+                      setForm((prev) => ({ ...prev, email: demo.id, password: demo.pw }));
+                      setFieldErrors({});
+                      setError("");
+                    }}
+                    style={{
+                      fontSize: "11px",
+                      padding: "4px 9px",
+                      borderRadius: "6px",
+                      border: "1px solid rgba(195,192,255,0.22)",
+                      background: "rgba(99,102,241,0.12)",
+                      color: "#c3c0ff",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {demo.label} ({demo.id})
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right: CoHive Anonymous Identity Companion */}

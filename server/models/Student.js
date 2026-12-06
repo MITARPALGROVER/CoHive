@@ -9,7 +9,10 @@ const studentSchema = new mongoose.Schema(
     group: {type: String, required: true, trim: true, maxlength: 60},
     anonymousName: {type: String, required: true, trim: true, minlength: 3, maxlength: 24},
     anonymousNameKey: {type: String, required: true, select: false},
-    role: {type: String, enum: ["student", "moderator", "admin"], default: "student"},
+    role: {type: String, enum: ["student", "teacher", "moderator", "admin"], default: "student"},
+    classRef: {type: mongoose.Schema.Types.ObjectId, ref: "Class", default: null},
+    subjectRefs: [{type: mongoose.Schema.Types.ObjectId, ref: "Subject"}],
+    assignedClassRefs: [{type: mongoose.Schema.Types.ObjectId, ref: "Class"}],
     isActive: {type: Boolean, default: true},
   },
   { timestamps: true }
@@ -28,6 +31,9 @@ studentSchema.methods.toPublicJSON = function toPublicJSON() {
     group: this.group,
     anonymousName: this.anonymousName,
     role: this.role,
+    classRef: this.classRef,
+    subjectRefs: this.subjectRefs,
+    assignedClassRefs: this.assignedClassRefs,
     createdAt: this.createdAt,
   };
 };

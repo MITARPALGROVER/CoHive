@@ -29,3 +29,15 @@ export async function requireAuth(req, res, next) {
     next(error);
   }
 }
+
+export function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.student) {
+      return res.status(401).json({ message: "Please sign in to continue." });
+    }
+    if (!roles.includes(req.student.role)) {
+      return res.status(403).json({ message: "You do not have permission to perform this action." });
+    }
+    next();
+  };
+}
