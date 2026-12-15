@@ -281,16 +281,6 @@ export default function ChatSidebar({
         </nav>
 
         <div className="sidebar-footer">
-          <div className="safety-note">
-            <ShieldAlert size={16} />
-            <div>
-              <strong>Respectful Campus</strong>
-              <p style={{ margin: "2px 0 0 0", fontSize: "11px", color: "var(--sidebar-muted)" }}>
-                Anonymous handles protect your voice, but campus community rules still apply.
-              </p>
-            </div>
-          </div>
-
           <button
             type="button"
             className="profile-trigger"
