@@ -16,10 +16,10 @@ import { errorHandler, notFound } from "./middleware/errorHandler.js";
 const app = express();
 app.use(express.json());
 
-const allowedOrigins = (process.env.CLIENT_URL || "https://co-hive-xi.vercel.app/")
-  // .split(",")
-  // .map((origin) => origin.trim())
-  // .filter(Boolean);
+const allowedOrigins = (process.env.CLIENT_URL || "https://co-hive.vercel.app/")
+// .split(",")
+// .map((origin) => origin.trim())
+// .filter(Boolean);
 
 app.use(
   cors({
