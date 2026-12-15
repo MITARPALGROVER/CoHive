@@ -79,18 +79,7 @@ export default function MessageItem({
           <header className="group-header">
             <span className="author-name">{authorName}</span>
             {roleBadge && (
-              <span
-                style={{
-                  fontSize: "10px",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  padding: "1px 6px",
-                  borderRadius: "999px",
-                  background: "rgba(99,102,241,0.22)",
-                  color: "#c3c0ff",
-                  border: "1px solid rgba(195,192,255,0.28)",
-                }}
-              >
+              <span className={`role-badge is-${roleBadge}`}>
                 {roleBadge}
               </span>
             )}
@@ -160,48 +149,21 @@ export default function MessageItem({
           </div>
         ) : (
           <div
-            className="message-bubble"
-            style={
-              isAnnouncement
-                ? {
-                    border: "1px solid rgba(251, 191, 36, 0.35)",
-                    background: "rgba(251, 191, 36, 0.08)",
-                    borderRadius: "12px",
-                    padding: "10px 12px",
-                  }
-                : undefined
-            }
+            className={`message-bubble ${isAnnouncement ? "is-announcement" : ""}`}
           >
             {isAnnouncement && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  color: "#fbbf24",
-                  marginBottom: "4px",
-                }}
-              >
-                <Megaphone size={13} />
-                <span>{message.announcementMeta?.title || "Campus Announcement"}</span>
+              <div className="announcement-title-row">
+                <div className="announcement-title">
+                  <Megaphone size={13} />
+                  <span>{message.announcementMeta?.title || "Campus Announcement"}</span>
+                </div>
+                <span className="announcement-tag">Notice</span>
               </div>
             )}
 
             {message.replyTo?.messageId && (
-              <div
-                style={{
-                  fontSize: "12px",
-                  padding: "4px 8px",
-                  marginBottom: "6px",
-                  borderLeft: "2px solid #818cf8",
-                  background: "rgba(255,255,255,0.04)",
-                  borderRadius: "0 6px 6px 0",
-                  color: "var(--cc-text-muted, #8c89a3)",
-                }}
-              >
-                <strong style={{ color: "#c3c0ff" }}>{message.replyTo.anonymousName}: </strong>
+              <div className="message-reply-quote">
+                <strong>{message.replyTo.anonymousName}: </strong>
                 <span>{message.replyTo.content}</span>
               </div>
             )}
@@ -217,22 +179,7 @@ export default function MessageItem({
                       key={r.emoji}
                       type="button"
                       onClick={() => onReact?.(message._id, r.emoji)}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "4px",
-                        padding: "2px 7px",
-                        fontSize: "12px",
-                        borderRadius: "999px",
-                        cursor: "pointer",
-                        border: hasReacted
-                          ? "1px solid rgba(129,140,248,0.6)"
-                          : "1px solid rgba(255,255,255,0.1)",
-                        background: hasReacted
-                          ? "rgba(79,70,229,0.28)"
-                          : "rgba(255,255,255,0.04)",
-                        color: "var(--cc-text, #ebe8f5)",
-                      }}
+                      className={`reaction-chip ${hasReacted ? "is-reacted" : ""}`}
                     >
                       <span>{r.emoji}</span>
                       <span>{r.count}</span>

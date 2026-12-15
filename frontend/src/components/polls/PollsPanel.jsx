@@ -109,8 +109,8 @@ export default function PollsPanel({ channel, user }) {
     <section className="messages-scroll-area" aria-label={`#${channel} polls`} style={{ padding: "20px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <BarChart3 size={18} color="#c3c0ff" />
-          <h2 style={{ margin: 0, fontSize: "16px" }}>Live Polls in #{channel}</h2>
+          <BarChart3 size={18} color="var(--cc-primary)" />
+          <h2 style={{ margin: 0, fontSize: "16px", color: "var(--cc-text-strong)" }}>Live Polls in #{channel}</h2>
         </div>
         {canCreatePoll && (
           <Button variant="primary" icon={Plus} onClick={() => setShowCreate((prev) => !prev)}>
@@ -128,10 +128,9 @@ export default function PollsPanel({ channel, user }) {
       {showCreate && canCreatePoll && (
         <form
           onSubmit={handleCreatePoll}
+          className="panel-card"
           style={{
-            background: "var(--cc-surface, #181728)",
-            border: "1px solid rgba(195,192,255,0.2)",
-            borderRadius: "14px",
+            borderColor: "var(--cc-border-accent)",
             padding: "16px",
             marginBottom: "18px",
             display: "grid",
@@ -145,14 +144,7 @@ export default function PollsPanel({ channel, user }) {
             placeholder="Ask a poll question..."
             maxLength={300}
             required
-            style={{
-              padding: "9px 12px",
-              borderRadius: "8px",
-              border: "1px solid rgba(255,255,255,0.1)",
-              background: "rgba(255,255,255,0.04)",
-              color: "#fff",
-              outline: "none",
-            }}
+            className="panel-input"
           />
 
           {options.map((opt, idx) => (
@@ -166,14 +158,7 @@ export default function PollsPanel({ channel, user }) {
               placeholder={`Option ${idx + 1}`}
               maxLength={160}
               required={idx < 2}
-              style={{
-                padding: "8px 12px",
-                borderRadius: "8px",
-                border: "1px solid rgba(255,255,255,0.1)",
-                background: "rgba(255,255,255,0.04)",
-                color: "#fff",
-                outline: "none",
-              }}
+              className="panel-input"
             />
           ))}
 
@@ -197,7 +182,7 @@ export default function PollsPanel({ channel, user }) {
       )}
 
       {loading ? (
-        <p style={{ color: "var(--cc-text-muted, #8c89a3)" }}>Loading polls...</p>
+        <p style={{ color: "var(--cc-text-muted)" }}>Loading polls...</p>
       ) : polls.length === 0 ? (
         <div className="feed-empty-state">
           <h3>No polls in #{channel} yet</h3>
@@ -211,17 +196,13 @@ export default function PollsPanel({ channel, user }) {
             return (
               <article
                 key={poll._id}
-                style={{
-                  background: "var(--cc-surface, #181728)",
-                  border: "1px solid rgba(255,255,255,0.08)",
-                  borderRadius: "14px",
-                  padding: "16px",
-                }}
+                className="panel-card"
+                style={{ padding: "16px" }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
                   <div>
-                    <h3 style={{ margin: "0 0 4px 0", fontSize: "15px" }}>{poll.question}</h3>
-                    <span style={{ fontSize: "11px", color: "var(--cc-text-muted, #8c89a3)" }}>
+                    <h3 style={{ margin: "0 0 4px 0", fontSize: "15px", color: "var(--cc-text-strong)" }}>{poll.question}</h3>
+                    <span style={{ fontSize: "11px", color: "var(--cc-text-muted)" }}>
                       By {poll.anonymousName} · {poll.totalVotes} vote{poll.totalVotes === 1 ? "" : "s"} ·{" "}
                       {formatTime(poll.createdAt)}
                     </span>
@@ -256,10 +237,10 @@ export default function PollsPanel({ channel, user }) {
                           padding: "10px 12px",
                           borderRadius: "10px",
                           border: isSelected
-                            ? "1px solid rgba(129,140,248,0.65)"
-                            : "1px solid rgba(255,255,255,0.09)",
-                          background: "rgba(255,255,255,0.03)",
-                          color: "#fff",
+                            ? "1px solid var(--cc-border-accent)"
+                            : "1px solid var(--cc-border)",
+                          background: "var(--cc-surface-soft)",
+                          color: "var(--cc-text-strong)",
                           cursor: poll.isClosed ? "default" : "pointer",
                         }}
                       >
@@ -268,7 +249,7 @@ export default function PollsPanel({ channel, user }) {
                             position: "absolute",
                             inset: 0,
                             width: `${pct}%`,
-                            background: isSelected ? "rgba(79,70,229,0.32)" : "rgba(255,255,255,0.06)",
+                            background: isSelected ? "var(--cc-primary-soft)" : "var(--cc-hover)",
                             transition: "width 250ms ease",
                             pointerEvents: "none",
                           }}
@@ -283,10 +264,10 @@ export default function PollsPanel({ channel, user }) {
                           }}
                         >
                           <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                            {isSelected && <CheckCircle2 size={14} color="#818cf8" />}
+                            {isSelected && <CheckCircle2 size={14} color="var(--cc-primary)" />}
                             <span>{opt.text}</span>
                           </span>
-                          <span style={{ fontWeight: 600, color: "#c3c0ff" }}>{pct}%</span>
+                          <span style={{ fontWeight: 700, color: "var(--cc-primary)" }}>{pct}%</span>
                         </div>
                       </button>
                     );

@@ -2,6 +2,7 @@ import React from "react";
 import {
   BookOpen,
   CalendarDays,
+  GraduationCap,
   LogOut,
   Mail,
   MessageCircle,
@@ -102,11 +103,16 @@ export default function ChatSidebar({
         aria-label="Campus navigation"
       >
         <div className="sidebar-header">
-          <div className="auth-brand" style={{ fontSize: "19px" }}>
-            <span className="brand-icon-box" style={{ width: "32px", height: "32px" }}>
+          <div className="sidebar-brand-stack">
+            <span className="brand-icon-box" style={{ width: "34px", height: "34px" }}>
               <MessageCircle size={18} />
             </span>
-            <span>CoHive</span>
+            <div>
+              <span className="sidebar-brand-title">CoHive</span>
+              <span className="sidebar-brand-sub">
+                <GraduationCap size={11} /> Campus Hub
+              </span>
+            </div>
           </div>
 
           {isOpen && (
@@ -138,6 +144,7 @@ export default function ChatSidebar({
                   <button
                     key={item.id}
                     type="button"
+                    data-tone={item.slug}
                     className={`channel-tab ${isActive ? "is-active" : ""}`}
                     onClick={() => {
                       onSelectChannel(item.id);
@@ -187,6 +194,7 @@ export default function ChatSidebar({
                 <button
                   key={item.id}
                   type="button"
+                  data-tone="subject"
                   className={`channel-tab ${isActive ? "is-active" : ""}`}
                   onClick={() => {
                     onSelectChannel(item.id);
@@ -220,6 +228,7 @@ export default function ChatSidebar({
 
               <button
                 type="button"
+                data-tone="dm"
                 className={`channel-tab ${viewMode === "dm" ? "is-active" : ""}`}
                 onClick={() => {
                   onSelectDM?.();
@@ -254,6 +263,7 @@ export default function ChatSidebar({
 
               <button
                 type="button"
+                data-tone="admin"
                 className={`channel-tab ${viewMode === "admin" ? "is-active" : ""}`}
                 onClick={() => {
                   onSelectAdmin?.();
@@ -281,27 +291,28 @@ export default function ChatSidebar({
         </nav>
 
         <div className="sidebar-footer">
-          <div className="safety-note">
-            <ShieldAlert size={16} />
-            <div>
-              <strong>Respectful Campus</strong>
-              <p style={{ margin: "2px 0 0 0", fontSize: "11px", color: "var(--sidebar-muted)" }}>
-                Anonymous handles protect your voice, but campus community rules still apply.
-              </p>
-            </div>
-          </div>
-
           <button
             type="button"
             className="profile-trigger"
             onClick={onOpenProfile}
             title="Edit student profile & anonymous handle"
           >
-            <Avatar name={user?.anonymousName || "V"} size={32} />
+            <span className="profile-avatar-wrap">
+              <Avatar name={user?.anonymousName || "V"} size={34} />
+              <span className="profile-online-dot" aria-hidden="true" />
+            </span>
 
             <div className="profile-trigger-info">
               <strong>{user?.anonymousName || "Member"}</strong>
-              <small>{user?.group || user?.role}</small>
+              <small>
+                {user?.role === "teacher"
+                  ? "Faculty Member"
+                  : user?.role === "admin"
+                  ? "Campus Admin"
+                  : user?.group
+                  ? `${user.group} · Student`
+                  : user?.role || "Member"}
+              </small>
             </div>
 
             <Settings2 size={16} style={{ color: "var(--sidebar-muted)", flexShrink: 0 }} />

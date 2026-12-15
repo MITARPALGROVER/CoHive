@@ -153,16 +153,7 @@ export default function FeedView({ channel, user }) {
               key={opt.id}
               type="button"
               onClick={() => setSort(opt.id)}
-              style={{
-                padding: "6px 12px",
-                borderRadius: "8px",
-                fontSize: "12px",
-                fontWeight: 600,
-                cursor: "pointer",
-                border: "1px solid rgba(255,255,255,0.1)",
-                background: sort === opt.id ? "rgba(79,70,229,0.28)" : "rgba(255,255,255,0.04)",
-                color: sort === opt.id ? "#ffffff" : "var(--cc-text-muted, #8c89a3)",
-              }}
+              className={`panel-pill-btn ${sort === opt.id ? "is-active" : ""}`}
             >
               {opt.label}
             </button>
@@ -183,10 +174,9 @@ export default function FeedView({ channel, user }) {
       {showForm && (
         <form
           onSubmit={handleCreatePost}
+          className="panel-card"
           style={{
-            background: "var(--cc-surface, #181728)",
-            border: "1px solid rgba(195,192,255,0.18)",
-            borderRadius: "14px",
+            borderColor: "var(--cc-border-accent)",
             padding: "16px",
             marginBottom: "18px",
             display: "grid",
@@ -199,14 +189,7 @@ export default function FeedView({ channel, user }) {
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Post title (optional)"
             maxLength={160}
-            style={{
-              padding: "9px 12px",
-              borderRadius: "8px",
-              border: "1px solid rgba(255,255,255,0.1)",
-              background: "rgba(255,255,255,0.04)",
-              color: "#fff",
-              outline: "none",
-            }}
+            className="panel-input"
           />
           <textarea
             value={content}
@@ -215,15 +198,8 @@ export default function FeedView({ channel, user }) {
             rows={3}
             maxLength={4000}
             required
-            style={{
-              padding: "10px 12px",
-              borderRadius: "8px",
-              border: "1px solid rgba(255,255,255,0.1)",
-              background: "rgba(255,255,255,0.04)",
-              color: "#fff",
-              outline: "none",
-              resize: "vertical",
-            }}
+            className="panel-input"
+            style={{ resize: "vertical" }}
           />
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
             <Button type="submit" variant="primary" loading={submitting} disabled={!content.trim()}>
@@ -234,7 +210,7 @@ export default function FeedView({ channel, user }) {
       )}
 
       {loading ? (
-        <p style={{ color: "var(--cc-text-muted, #8c89a3)" }}>Loading feed...</p>
+        <p style={{ color: "var(--cc-text-muted)" }}>Loading feed...</p>
       ) : posts.length === 0 ? (
         <div className="feed-empty-state">
           <h3>No posts in #{channel} yet</h3>
@@ -249,18 +225,16 @@ export default function FeedView({ channel, user }) {
             return (
               <article
                 key={post._id}
-                style={{
-                  background: "var(--cc-surface, #181728)",
-                  border: "1px solid rgba(255,255,255,0.08)",
-                  borderRadius: "14px",
-                  padding: "16px",
-                }}
+                className="panel-card"
+                style={{ padding: "16px" }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
                   <Avatar name={post.anonymousName} size={30} />
                   <div style={{ flex: 1 }}>
-                    <strong style={{ fontSize: "13px" }}>{post.anonymousName}</strong>
-                    <span style={{ fontSize: "11px", color: "var(--cc-text-muted, #8c89a3)", marginLeft: "8px" }}>
+                    <strong style={{ fontSize: "13px", color: "var(--cc-text-strong)" }}>
+                      {post.anonymousName}
+                    </strong>
+                    <span style={{ fontSize: "11px", color: "var(--cc-text-muted)", marginLeft: "8px" }}>
                       {formatTime(post.createdAt)}
                     </span>
                   </div>
@@ -276,8 +250,12 @@ export default function FeedView({ channel, user }) {
                   )}
                 </div>
 
-                {post.title && <h3 style={{ margin: "0 0 6px 0", fontSize: "15px" }}>{post.title}</h3>}
-                <p style={{ margin: "0 0 12px 0", color: "var(--cc-text-secondary, #c7c4d8)", whiteSpace: "pre-wrap" }}>
+                {post.title && (
+                  <h3 style={{ margin: "0 0 6px 0", fontSize: "15px", color: "var(--cc-text-strong)" }}>
+                    {post.title}
+                  </h3>
+                )}
+                <p style={{ margin: "0 0 12px 0", color: "var(--cc-text-secondary)", whiteSpace: "pre-wrap" }}>
                   {post.content}
                 </p>
 
@@ -292,9 +270,9 @@ export default function FeedView({ channel, user }) {
                       padding: "4px 9px",
                       borderRadius: "8px",
                       cursor: "pointer",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      background: post.userVote === "up" ? "rgba(52,211,153,0.2)" : "rgba(255,255,255,0.03)",
-                      color: post.userVote === "up" ? "#34d399" : "var(--cc-text-muted, #8c89a3)",
+                      border: post.userVote === "up" ? "1px solid var(--cc-emerald-border)" : "1px solid var(--cc-border)",
+                      background: post.userVote === "up" ? "var(--cc-emerald-bg)" : "var(--cc-surface-soft)",
+                      color: post.userVote === "up" ? "var(--cc-emerald)" : "var(--cc-text-muted)",
                     }}
                   >
                     <ArrowBigUp size={16} />
@@ -311,9 +289,9 @@ export default function FeedView({ channel, user }) {
                       padding: "4px 9px",
                       borderRadius: "8px",
                       cursor: "pointer",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      background: post.userVote === "down" ? "rgba(248,113,113,0.2)" : "rgba(255,255,255,0.03)",
-                      color: post.userVote === "down" ? "#f87171" : "var(--cc-text-muted, #8c89a3)",
+                      border: post.userVote === "down" ? "1px solid var(--cc-danger-border)" : "1px solid var(--cc-border)",
+                      background: post.userVote === "down" ? "var(--cc-danger-bg)" : "var(--cc-surface-soft)",
+                      color: post.userVote === "down" ? "var(--cc-danger)" : "var(--cc-text-muted)",
                     }}
                   >
                     <ArrowBigDown size={16} />
@@ -325,18 +303,7 @@ export default function FeedView({ channel, user }) {
                     onClick={() =>
                       setExpandedComments((prev) => ({ ...prev, [post._id]: !prev[post._id] }))
                     }
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "5px",
-                      padding: "4px 10px",
-                      borderRadius: "8px",
-                      cursor: "pointer",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      background: "rgba(255,255,255,0.03)",
-                      color: "var(--cc-text-muted, #8c89a3)",
-                      fontSize: "12px",
-                    }}
+                    className="panel-pill-btn"
                   >
                     <MessageSquare size={14} />
                     <span>{(post.comments || []).length} Comments</span>
@@ -344,7 +311,7 @@ export default function FeedView({ channel, user }) {
                 </div>
 
                 {showComments && (
-                  <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                  <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px solid var(--cc-border)" }}>
                     <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
                       {(post.comments || []).map((c) => (
                         <div
@@ -352,15 +319,16 @@ export default function FeedView({ channel, user }) {
                           style={{
                             padding: "8px 10px",
                             borderRadius: "8px",
-                            background: "rgba(255,255,255,0.03)",
+                            background: "var(--cc-surface-soft)",
+                            border: "1px solid var(--cc-border)",
                             fontSize: "13px",
                           }}
                         >
-                          <strong style={{ color: "#c3c0ff" }}>{c.anonymousName}</strong>{" "}
-                          <span style={{ fontSize: "11px", color: "var(--cc-text-muted, #8c89a3)" }}>
+                          <strong style={{ color: "var(--cc-primary)" }}>{c.anonymousName}</strong>{" "}
+                          <span style={{ fontSize: "11px", color: "var(--cc-text-muted)" }}>
                             {formatTime(c.createdAt)}
                           </span>
-                          <p style={{ margin: "4px 0 0 0" }}>{c.content}</p>
+                          <p style={{ margin: "4px 0 0 0", color: "var(--cc-text)" }}>{c.content}</p>
                         </div>
                       ))}
                     </div>
@@ -374,16 +342,8 @@ export default function FeedView({ channel, user }) {
                         }
                         placeholder="Write a comment..."
                         maxLength={1000}
-                        style={{
-                          flex: 1,
-                          padding: "7px 10px",
-                          borderRadius: "8px",
-                          border: "1px solid rgba(255,255,255,0.1)",
-                          background: "rgba(255,255,255,0.04)",
-                          color: "#fff",
-                          outline: "none",
-                          fontSize: "13px",
-                        }}
+                        className="panel-input"
+                        style={{ flex: 1, fontSize: "13px" }}
                       />
                       <button type="submit" className="send-action-btn" aria-label="Post comment">
                         <Send size={14} />

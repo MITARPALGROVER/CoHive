@@ -105,20 +105,7 @@ export default function MessageComposer({
   return (
     <div className="composer-dock">
       {replyingTo && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "6px 12px",
-            marginBottom: "6px",
-            borderRadius: "8px",
-            background: "rgba(99,102,241,0.12)",
-            borderLeft: "3px solid #6366f1",
-            fontSize: "12px",
-            color: "var(--cc-text-secondary, #c7c4d8)",
-          }}
-        >
+        <div className="composer-reply-banner">
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             Replying to <strong>{replyingTo.anonymousName}</strong>: {replyingTo.content}
           </span>
@@ -126,13 +113,7 @@ export default function MessageComposer({
             type="button"
             onClick={onCancelReply}
             aria-label="Cancel reply"
-            style={{
-              background: "transparent",
-              border: "none",
-              color: "var(--cc-text-muted, #8c89a3)",
-              cursor: "pointer",
-              marginLeft: "8px",
-            }}
+            className="composer-reply-close"
           >
             <X size={14} />
           </button>
@@ -147,16 +128,7 @@ export default function MessageComposer({
             onChange={(e) => setAnnouncementTitle(e.target.value)}
             placeholder="Announcement title (optional)..."
             maxLength={140}
-            style={{
-              width: "100%",
-              padding: "6px 10px",
-              fontSize: "12px",
-              borderRadius: "8px",
-              border: "1px solid rgba(251,191,36,0.35)",
-              background: "rgba(251,191,36,0.08)",
-              color: "#fde68a",
-              outline: "none",
-            }}
+            className="composer-announcement-input"
           />
         </div>
       )}
@@ -205,23 +177,10 @@ export default function MessageComposer({
             onClick={() => setIsAnnouncement((prev) => !prev)}
             title="Toggle announcement mode"
             aria-pressed={isAnnouncement}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "4px",
-              padding: "4px 8px",
-              borderRadius: "8px",
-              border: isAnnouncement
-                ? "1px solid rgba(251,191,36,0.5)"
-                : "1px solid rgba(255,255,255,0.1)",
-              background: isAnnouncement ? "rgba(251,191,36,0.18)" : "transparent",
-              color: isAnnouncement ? "#fbbf24" : "var(--cc-text-muted, #8c89a3)",
-              fontSize: "11px",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
+            className={`composer-announce-btn ${isAnnouncement ? "is-active" : ""}`}
           >
             <Megaphone size={13} />
+            <span>Announce</span>
           </button>
         )}
 

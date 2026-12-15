@@ -127,15 +127,11 @@ export default function AdminPanel({ user, onOpenChannel }) {
           ].map((card) => (
             <div
               key={card.label}
-              style={{
-                background: "var(--cc-surface, #181728)",
-                border: "1px solid rgba(255,255,255,0.08)",
-                borderRadius: "12px",
-                padding: "12px 14px",
-              }}
+              className="panel-card"
+              style={{ padding: "12px 14px" }}
             >
-              <div style={{ fontSize: "11px", color: "var(--cc-text-muted, #8c89a3)" }}>{card.label}</div>
-              <div style={{ fontSize: "22px", fontWeight: 700, color: "#c3c0ff", marginTop: "2px" }}>
+              <div style={{ fontSize: "11px", color: "var(--cc-text-muted)" }}>{card.label}</div>
+              <div style={{ fontSize: "22px", fontWeight: 700, color: "var(--cc-primary)", marginTop: "2px" }}>
                 {card.value}
               </div>
             </div>
@@ -148,19 +144,7 @@ export default function AdminPanel({ user, onOpenChannel }) {
           <button
             type="button"
             onClick={() => setActiveTab("teachers")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "7px 12px",
-              borderRadius: "8px",
-              fontSize: "12px",
-              fontWeight: 600,
-              cursor: "pointer",
-              border: "1px solid rgba(255,255,255,0.1)",
-              background: activeTab === "teachers" ? "rgba(79,70,229,0.28)" : "rgba(255,255,255,0.04)",
-              color: activeTab === "teachers" ? "#fff" : "#8c89a3",
-            }}
+            className={`panel-pill-btn ${activeTab === "teachers" ? "is-active" : ""}`}
           >
             <GraduationCap size={14} />
             <span>Teachers ({teachers.length})</span>
@@ -170,19 +154,7 @@ export default function AdminPanel({ user, onOpenChannel }) {
         <button
           type="button"
           onClick={() => setActiveTab("students")}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "7px 12px",
-            borderRadius: "8px",
-            fontSize: "12px",
-            fontWeight: 600,
-            cursor: "pointer",
-            border: "1px solid rgba(255,255,255,0.1)",
-            background: activeTab === "students" ? "rgba(79,70,229,0.28)" : "rgba(255,255,255,0.04)",
-            color: activeTab === "students" ? "#fff" : "#8c89a3",
-          }}
+          className={`panel-pill-btn ${activeTab === "students" ? "is-active" : ""}`}
         >
           <Users size={14} />
           <span>{isAdmin ? `All Students (${students.length})` : `My Class Students (${students.length})`}</span>
@@ -191,19 +163,7 @@ export default function AdminPanel({ user, onOpenChannel }) {
         <button
           type="button"
           onClick={() => setActiveTab("groups")}
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "7px 12px",
-            borderRadius: "8px",
-            fontSize: "12px",
-            fontWeight: 600,
-            cursor: "pointer",
-            border: "1px solid rgba(255,255,255,0.1)",
-            background: activeTab === "groups" ? "rgba(79,70,229,0.28)" : "rgba(255,255,255,0.04)",
-            color: activeTab === "groups" ? "#fff" : "#8c89a3",
-          }}
+          className={`panel-pill-btn ${activeTab === "groups" ? "is-active" : ""}`}
         >
           <BookOpen size={14} />
           <span>{isAdmin ? `All Groups (${allGroups.length})` : `My Assigned Groups (${allGroups.length})`}</span>
@@ -211,7 +171,7 @@ export default function AdminPanel({ user, onOpenChannel }) {
       </div>
 
       {loading ? (
-        <p style={{ color: "#8c89a3" }}>Loading dashboard...</p>
+        <p style={{ color: "var(--cc-text-muted)" }}>Loading dashboard...</p>
       ) : activeTab === "teachers" && isAdmin ? (
         <div style={{ display: "grid", gap: "12px" }}>
           {teachers.map((t) => {
@@ -219,19 +179,16 @@ export default function AdminPanel({ user, onOpenChannel }) {
             return (
               <div
                 key={t._id}
+                className="panel-card"
                 style={{
-                  background: "var(--cc-surface, #181728)",
-                  border: t.isVerified
-                    ? "1px solid rgba(255,255,255,0.08)"
-                    : "1px solid rgba(251,191,36,0.35)",
-                  borderRadius: "12px",
+                  borderColor: t.isVerified ? "var(--cc-border)" : "var(--cc-amber-border)",
                   padding: "14px",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                   <div>
-                    <strong>{t.name}</strong>{" "}
-                    <span style={{ fontSize: "12px", color: "#c3c0ff" }}>({t.rollNumber})</span>
+                    <strong style={{ color: "var(--cc-text-strong)" }}>{t.name}</strong>{" "}
+                    <span style={{ fontSize: "12px", color: "var(--cc-primary)" }}>({t.rollNumber})</span>
                     <span
                       style={{
                         marginLeft: "8px",
@@ -239,13 +196,13 @@ export default function AdminPanel({ user, onOpenChannel }) {
                         fontWeight: 700,
                         padding: "2px 8px",
                         borderRadius: "999px",
-                        background: t.isVerified ? "rgba(52,211,153,0.15)" : "rgba(251,191,36,0.15)",
-                        color: t.isVerified ? "#34d399" : "#fbbf24",
+                        background: t.isVerified ? "var(--cc-emerald-bg)" : "var(--cc-amber-bg)",
+                        color: t.isVerified ? "var(--cc-emerald)" : "var(--cc-amber)",
                       }}
                     >
                       {t.isVerified ? "Verified" : "Pending Verification"}
                     </span>
-                    <div style={{ fontSize: "12px", color: "#8c89a3", marginTop: "4px" }}>
+                    <div style={{ fontSize: "12px", color: "var(--cc-text-muted)", marginTop: "4px" }}>
                       {t.email} · Assigned Rooms:{" "}
                       {(t.assignedChannelSlugs || []).length > 0
                         ? t.assignedChannelSlugs.join(", ")
@@ -284,8 +241,8 @@ export default function AdminPanel({ user, onOpenChannel }) {
                 </div>
 
                 {isEditing && (
-                  <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                    <div style={{ fontSize: "12px", color: "#c7c4d8", marginBottom: "8px", fontWeight: 600 }}>
+                  <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px solid var(--cc-border)" }}>
+                    <div style={{ fontSize: "12px", color: "var(--cc-text-secondary)", marginBottom: "8px", fontWeight: 600 }}>
                       Select class-subject groups for {t.name}:
                     </div>
                     <div
@@ -307,8 +264,9 @@ export default function AdminPanel({ user, onOpenChannel }) {
                               gap: "8px",
                               padding: "6px 8px",
                               borderRadius: "8px",
-                              background: checked ? "rgba(79,70,229,0.22)" : "rgba(255,255,255,0.03)",
-                              border: "1px solid rgba(255,255,255,0.08)",
+                              background: checked ? "var(--cc-primary-soft)" : "var(--cc-surface-soft)",
+                              border: checked ? "1px solid var(--cc-border-accent)" : "1px solid var(--cc-border)",
+                              color: "var(--cc-text)",
                               fontSize: "12px",
                               cursor: "pointer",
                             }}
@@ -344,10 +302,10 @@ export default function AdminPanel({ user, onOpenChannel }) {
           })}
         </div>
       ) : activeTab === "students" ? (
-        <div style={{ overflowX: "auto" }}>
+        <div className="panel-card" style={{ overflowX: "auto", padding: "8px 12px" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
             <thead>
-              <tr style={{ textAlign: "left", borderBottom: "1px solid rgba(255,255,255,0.1)", color: "#8c89a3" }}>
+              <tr style={{ textAlign: "left", borderBottom: "1px solid var(--cc-border)", color: "var(--cc-text-muted)" }}>
                 <th style={{ padding: "8px" }}>Real Name</th>
                 <th style={{ padding: "8px" }}>Roll No</th>
                 <th style={{ padding: "8px" }}>Anonymous Alias</th>
@@ -358,23 +316,17 @@ export default function AdminPanel({ user, onOpenChannel }) {
             </thead>
             <tbody>
               {students.map((s) => (
-                <tr key={s._id} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-                  <td style={{ padding: "8px", fontWeight: 600 }}>{s.name}</td>
-                  <td style={{ padding: "8px", fontFamily: "monospace" }}>{s.rollNumber}</td>
-                  <td style={{ padding: "8px", color: "#c3c0ff" }}>{s.anonymousName}</td>
-                  <td style={{ padding: "8px" }}>
+                <tr key={s._id} style={{ borderBottom: "1px solid var(--cc-border)" }}>
+                  <td style={{ padding: "8px", fontWeight: 600, color: "var(--cc-text-strong)" }}>{s.name}</td>
+                  <td style={{ padding: "8px", fontFamily: "monospace", color: "var(--cc-text)" }}>{s.rollNumber}</td>
+                  <td style={{ padding: "8px", color: "var(--cc-primary)" }}>{s.anonymousName}</td>
+                  <td style={{ padding: "8px", color: "var(--cc-text)" }}>
                     {isAdmin ? (
                       <select
                         value={s.classRef?._id || ""}
                         onChange={(e) => handleChangeStudentClass(s._id, e.target.value)}
-                        style={{
-                          padding: "4px 6px",
-                          borderRadius: "6px",
-                          background: "#131220",
-                          color: "#fff",
-                          border: "1px solid rgba(255,255,255,0.12)",
-                          fontSize: "12px",
-                        }}
+                        className="panel-input"
+                        style={{ padding: "4px 6px", fontSize: "12px" }}
                       >
                         {classes.map((c) => (
                           <option key={c._id} value={c._id}>
@@ -386,7 +338,7 @@ export default function AdminPanel({ user, onOpenChannel }) {
                       s.classRef?.code || s.group
                     )}
                   </td>
-                  <td style={{ padding: "8px", color: "#8c89a3" }}>{s.email}</td>
+                  <td style={{ padding: "8px", color: "var(--cc-text-muted)" }}>{s.email}</td>
                   {isAdmin && (
                     <td style={{ padding: "8px" }}>
                       <button
@@ -408,25 +360,23 @@ export default function AdminPanel({ user, onOpenChannel }) {
         <div style={{ display: "grid", gap: "18px" }}>
           {globalChannels.length > 0 && (
             <div>
-              <h3 style={{ margin: "0 0 10px 0", fontSize: "14px", color: "#c3c0ff" }}>Global Groups</h3>
+              <h3 style={{ margin: "0 0 10px 0", fontSize: "14px", color: "var(--cc-primary)" }}>Global Groups</h3>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "10px" }}>
                 {globalChannels.map((ch) => (
                   <button
                     key={ch.slug}
                     type="button"
                     onClick={() => onOpenChannel?.(ch.slug)}
+                    className="panel-card"
                     style={{
                       textAlign: "left",
                       padding: "12px",
-                      borderRadius: "10px",
-                      border: "1px solid rgba(255,255,255,0.08)",
-                      background: "var(--cc-surface, #181728)",
-                      color: "#fff",
+                      color: "var(--cc-text-strong)",
                       cursor: "pointer",
                     }}
                   >
                     <strong>#{ch.name}</strong>
-                    <div style={{ fontSize: "12px", color: "#8c89a3", marginTop: "4px" }}>{ch.description}</div>
+                    <div style={{ fontSize: "12px", color: "var(--cc-text-muted)", marginTop: "4px" }}>{ch.description}</div>
                   </button>
                 ))}
               </div>
@@ -434,7 +384,7 @@ export default function AdminPanel({ user, onOpenChannel }) {
           )}
 
           <div>
-            <h3 style={{ margin: "0 0 10px 0", fontSize: "14px", color: "#c3c0ff" }}>
+            <h3 style={{ margin: "0 0 10px 0", fontSize: "14px", color: "var(--cc-primary)" }}>
               Class Subject Groups
             </h3>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: "10px" }}>
@@ -443,18 +393,16 @@ export default function AdminPanel({ user, onOpenChannel }) {
                   key={ch.slug}
                   type="button"
                   onClick={() => onOpenChannel?.(ch.slug)}
+                  className="panel-card"
                   style={{
                     textAlign: "left",
                     padding: "12px",
-                    borderRadius: "10px",
-                    border: "1px solid rgba(255,255,255,0.08)",
-                    background: "var(--cc-surface, #181728)",
-                    color: "#fff",
+                    color: "var(--cc-text-strong)",
                     cursor: "pointer",
                   }}
                 >
                   <strong>{ch.name}</strong>
-                  <div style={{ fontSize: "12px", color: "#8c89a3", marginTop: "4px" }}>{ch.description}</div>
+                  <div style={{ fontSize: "12px", color: "var(--cc-text-muted)", marginTop: "4px" }}>{ch.description}</div>
                 </button>
               ))}
             </div>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Clock, Mail, Plus, Send, X } from "lucide-react";
 import api, { readableError } from "../../lib/api.js";
 import { formatTime } from "../../lib/utils.js";
@@ -20,6 +20,10 @@ export default function DMPanel({ user, onThreadsChange }) {
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
   const [requestNote, setRequestNote] = useState("");
   const [sendingReq, setSendingReq] = useState(false);
+
+  const dmScrollRef = useRef(null);
+  const isPinnedToBottomRef = useRef(true);
+  const instantScrollNextRef = useRef(true);
 
   const isStudent = user?.role === "student";
   const isTeacher = user?.role === "teacher";
@@ -59,15 +63,24 @@ export default function DMPanel({ user, onThreadsChange }) {
   const activeThread = threads.find((t) => t._id === activeThreadId) || null;
 
   useEffect(() => {
+    isPinnedToBottomRef.current = true;
+    instantScrollNextRef.current = true;
+  }, [activeThreadId]);
+
+  useEffect(() => {
     if (!activeThread || activeThread.status !== "approved") {
       setMessages([]);
       return;
     }
     let mounted = true;
+    setMessages([]);
     api
       .get(`/dms/${activeThread._id}/messages`)
       .then(({ data }) => {
-        if (mounted) setMessages(data.messages || []);
+        if (mounted) {
+          instantScrollNextRef.current = true;
+          setMessages(data.messages || []);
+        }
       })
       .catch((err) => {
         if (mounted) setError(readableError(err));
@@ -76,6 +89,42 @@ export default function DMPanel({ user, onThreadsChange }) {
       mounted = false;
     };
   }, [activeThread?._id, activeThread?.status]);
+
+  function handleDMScroll() {
+    const el = dmScrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isPinnedToBottomRef.current = distanceFromBottom < 100;
+  }
+
+  useEffect(() => {
+    const el = dmScrollRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+
+    const ro = new ResizeObserver(() => {
+      if (isPinnedToBottomRef.current) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [activeThreadId, activeThread?.status]);
+
+  useEffect(() => {
+    if (!activeThread || activeThread.status !== "approved") return;
+    const el = dmScrollRef.current;
+    if (!el || messages.length === 0) return;
+
+    if (instantScrollNextRef.current) {
+      el.scrollTop = el.scrollHeight;
+      instantScrollNextRef.current = false;
+      return;
+    }
+
+    if (isPinnedToBottomRef.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
+  }, [messages, activeThread?._id, activeThread?.status]);
 
   useEffect(() => {
     if (!socket) return;
@@ -172,6 +221,7 @@ export default function DMPanel({ user, onThreadsChange }) {
     if (!draft.trim() || !activeThread || activeThread.status !== "approved") return;
     const text = draft.trim();
     setDraft("");
+    isPinnedToBottomRef.current = true;
     try {
       const { data } = await api.post(`/dms/${activeThread._id}/messages`, { content: text });
       if (data?.message) {
@@ -186,26 +236,33 @@ export default function DMPanel({ user, onThreadsChange }) {
 
   return (
     <section
-      className="messages-scroll-area"
       aria-label="Direct Messages"
-      style={{ padding: "18px", display: "grid", gridTemplateColumns: "280px 1fr", gap: "16px", height: "100%" }}
+      style={{
+        flex: 1,
+        minHeight: 0,
+        overflow: "hidden",
+        padding: "18px",
+        display: "grid",
+        gridTemplateColumns: "280px 1fr",
+        gridTemplateRows: "minmax(0, 1fr)",
+        gap: "16px",
+      }}
     >
       {/* Thread List */}
       <div
+        className="panel-card"
         style={{
-          background: "var(--cc-surface, #181728)",
-          border: "1px solid rgba(255,255,255,0.08)",
-          borderRadius: "14px",
           padding: "14px",
           display: "flex",
           flexDirection: "column",
           gap: "10px",
+          minHeight: 0,
           overflowY: "auto",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <strong style={{ fontSize: "14px", display: "flex", alignItems: "center", gap: "6px" }}>
-            <Mail size={15} color="#c3c0ff" />
+          <strong style={{ fontSize: "14px", display: "flex", alignItems: "center", gap: "6px", color: "var(--cc-text-strong)" }}>
+            <Mail size={15} color="var(--cc-primary)" />
             <span>{isTeacher ? "Student Requests & DMs" : "Teacher DMs"}</span>
           </strong>
           {isStudent && (
@@ -221,7 +278,7 @@ export default function DMPanel({ user, onThreadsChange }) {
                 fontWeight: 600,
                 borderRadius: "7px",
                 border: "none",
-                background: "#4f46e5",
+                background: "var(--cc-primary-solid)",
                 color: "#fff",
                 cursor: "pointer",
               }}
@@ -237,8 +294,8 @@ export default function DMPanel({ user, onThreadsChange }) {
             style={{
               padding: "10px",
               borderRadius: "10px",
-              background: "rgba(99,102,241,0.1)",
-              border: "1px solid rgba(195,192,255,0.2)",
+              background: "var(--cc-primary-soft)",
+              border: "1px solid var(--cc-border-accent)",
               display: "grid",
               gap: "8px",
             }}
@@ -246,14 +303,8 @@ export default function DMPanel({ user, onThreadsChange }) {
             <select
               value={selectedTeacherId}
               onChange={(e) => setSelectedTeacherId(e.target.value)}
-              style={{
-                padding: "7px 8px",
-                borderRadius: "7px",
-                border: "1px solid rgba(255,255,255,0.12)",
-                background: "#131220",
-                color: "#fff",
-                fontSize: "12px",
-              }}
+              className="panel-input"
+              style={{ padding: "7px 8px", fontSize: "12px" }}
             >
               {teachers.map((t) => (
                 <option key={t._id} value={t._id}>
@@ -267,15 +318,8 @@ export default function DMPanel({ user, onThreadsChange }) {
               placeholder="Optional reason for DM request..."
               rows={2}
               maxLength={500}
-              style={{
-                padding: "7px 8px",
-                borderRadius: "7px",
-                border: "1px solid rgba(255,255,255,0.12)",
-                background: "#131220",
-                color: "#fff",
-                fontSize: "12px",
-                resize: "none",
-              }}
+              className="panel-input"
+              style={{ padding: "7px 8px", fontSize: "12px", resize: "none" }}
             />
             <Button type="submit" variant="primary" loading={sendingReq} disabled={!selectedTeacherId}>
               Send Request
@@ -284,9 +328,9 @@ export default function DMPanel({ user, onThreadsChange }) {
         )}
 
         {loading ? (
-          <p style={{ fontSize: "12px", color: "#8c89a3" }}>Loading DMs...</p>
+          <p style={{ fontSize: "12px", color: "var(--cc-text-muted)" }}>Loading DMs...</p>
         ) : threads.length === 0 ? (
-          <p style={{ fontSize: "12px", color: "#8c89a3" }}>
+          <p style={{ fontSize: "12px", color: "var(--cc-text-muted)" }}>
             {isStudent
               ? "No DM threads yet. Click Request to message a teacher."
               : "No student DM requests yet."}
@@ -298,7 +342,11 @@ export default function DMPanel({ user, onThreadsChange }) {
               : t.teacher?.name || "Teacher";
             const selected = t._id === activeThreadId;
             const badgeColor =
-              t.status === "approved" ? "#34d399" : t.status === "pending" ? "#fbbf24" : "#f87171";
+              t.status === "approved"
+                ? "var(--cc-emerald)"
+                : t.status === "pending"
+                ? "var(--cc-amber)"
+                : "var(--cc-danger)";
 
             return (
               <button
@@ -311,10 +359,10 @@ export default function DMPanel({ user, onThreadsChange }) {
                   borderRadius: "10px",
                   cursor: "pointer",
                   border: selected
-                    ? "1px solid rgba(195,192,255,0.35)"
-                    : "1px solid rgba(255,255,255,0.06)",
-                  background: selected ? "rgba(79,70,229,0.22)" : "rgba(255,255,255,0.02)",
-                  color: "#fff",
+                    ? "1px solid var(--cc-border-accent)"
+                    : "1px solid var(--cc-border)",
+                  background: selected ? "var(--cc-primary-soft)" : "var(--cc-surface-soft)",
+                  color: "var(--cc-text-strong)",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -328,7 +376,7 @@ export default function DMPanel({ user, onThreadsChange }) {
                     style={{
                       margin: "4px 0 0 0",
                       fontSize: "11px",
-                      color: "#8c89a3",
+                      color: "var(--cc-text-muted)",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
@@ -345,14 +393,13 @@ export default function DMPanel({ user, onThreadsChange }) {
 
       {/* Conversation Pane */}
       <div
+        className="panel-card"
         style={{
-          background: "var(--cc-surface, #181728)",
-          border: "1px solid rgba(255,255,255,0.08)",
-          borderRadius: "14px",
           padding: "16px",
           display: "flex",
           flexDirection: "column",
-          minHeight: "360px",
+          minHeight: 0,
+          overflow: "hidden",
         }}
       >
         {error && (
@@ -362,16 +409,16 @@ export default function DMPanel({ user, onThreadsChange }) {
         )}
 
         {!activeThread ? (
-          <div style={{ margin: "auto", textAlign: "center", color: "#8c89a3" }}>
+          <div style={{ margin: "auto", textAlign: "center", color: "var(--cc-text-muted)" }}>
             <Mail size={28} style={{ marginBottom: "8px", opacity: 0.7 }} />
             <p>Select a DM thread or request a private chat with a teacher.</p>
           </div>
         ) : activeThread.status === "pending" ? (
           <div style={{ margin: "auto", textAlign: "center", maxWidth: "380px" }}>
-            <Clock size={30} color="#fbbf24" style={{ marginBottom: "8px" }} />
-            <h3 style={{ margin: "0 0 6px 0" }}>DM Request Pending</h3>
+            <Clock size={30} color="var(--cc-amber)" style={{ marginBottom: "8px" }} />
+            <h3 style={{ margin: "0 0 6px 0", color: "var(--cc-text-strong)" }}>DM Request Pending</h3>
             {activeThread.requestMessage && (
-              <p style={{ fontSize: "13px", color: "#c7c4d8", marginBottom: "12px" }}>
+              <p style={{ fontSize: "13px", color: "var(--cc-text-secondary)", marginBottom: "12px" }}>
                 "{activeThread.requestMessage}"
               </p>
             )}
@@ -385,47 +432,79 @@ export default function DMPanel({ user, onThreadsChange }) {
                 </Button>
               </div>
             ) : (
-              <p style={{ fontSize: "12px", color: "#8c89a3" }}>
+              <p style={{ fontSize: "12px", color: "var(--cc-text-muted)" }}>
                 Waiting for {activeThread.teacher?.name} to approve your request.
               </p>
             )}
           </div>
         ) : activeThread.status === "rejected" ? (
-          <div style={{ margin: "auto", textAlign: "center", color: "#f87171" }}>
+          <div style={{ margin: "auto", textAlign: "center", color: "var(--cc-danger)" }}>
             <p>This DM request was declined.</p>
           </div>
         ) : (
           <>
-            <div style={{ paddingBottom: "10px", borderBottom: "1px solid rgba(255,255,255,0.08)", marginBottom: "12px" }}>
-              <strong>
+            <div style={{ paddingBottom: "10px", borderBottom: "1px solid var(--cc-border)", marginBottom: "12px" }}>
+              <strong style={{ color: "var(--cc-text-strong)" }}>
                 {isTeacher
                   ? `${activeThread.student?.anonymousName} · ${activeThread.student?.group}`
                   : activeThread.teacher?.name}
               </strong>
-              <span style={{ fontSize: "11px", color: "#34d399", marginLeft: "8px" }}>Approved · Real-time</span>
+              <span style={{ fontSize: "11px", color: "var(--cc-emerald)", marginLeft: "8px" }}>Approved · Real-time</span>
             </div>
 
-            <div style={{ flex: 1, overflowY: "auto", display: "grid", gap: "8px", alignContent: "start", marginBottom: "12px" }}>
+            <div
+              ref={dmScrollRef}
+              onScroll={handleDMScroll}
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: "auto",
+                display: "flex",
+                flexDirection: "column",
+                gap: "3px",
+                paddingRight: "6px",
+                marginBottom: "12px",
+              }}
+            >
               {messages.length === 0 ? (
-                <p style={{ fontSize: "12px", color: "#8c89a3" }}>No messages yet. Say hello!</p>
+                <p style={{ fontSize: "12px", color: "var(--cc-text-muted)" }}>No messages yet. Say hello!</p>
               ) : (
-                messages.map((m) => {
+                messages.map((m, idx) => {
                   const isMine = String(m.senderId) === String(user?._id);
+                  const prev = messages[idx - 1];
+                  const next = messages[idx + 1];
+                  const isFirstInRun = !prev || String(prev.senderId) !== String(m.senderId);
+                  const isLastInRun = !next || String(next.senderId) !== String(m.senderId);
+
                   return (
                     <div
                       key={m._id}
                       style={{
-                        justifySelf: isMine ? "end" : "start",
+                        alignSelf: isMine ? "flex-end" : "flex-start",
                         maxWidth: "75%",
-                        padding: "8px 12px",
-                        borderRadius: "10px",
-                        background: isMine ? "rgba(79,70,229,0.35)" : "rgba(255,255,255,0.06)",
+                        marginTop: isFirstInRun && idx > 0 ? "10px" : "0px",
+                        padding: "8px 13px",
+                        borderRadius: isMine
+                          ? `14px ${isFirstInRun ? "14px" : "5px"} ${isLastInRun ? "4px" : "5px"} 14px`
+                          : `${isFirstInRun ? "14px" : "5px"} 14px 14px ${isLastInRun ? "4px" : "5px"}`,
+                        background: isMine ? "var(--cc-dm-mine-bg)" : "var(--cc-dm-peer-bg)",
+                        color: isMine ? "var(--cc-dm-mine-text)" : "var(--cc-text)",
+                        border: isMine ? "none" : "1px solid var(--cc-border)",
                       }}
                     >
-                      <div style={{ fontSize: "11px", color: "#c3c0ff", marginBottom: "2px" }}>
-                        {m.senderAlias} · {formatTime(m.createdAt)}
-                      </div>
-                      <div style={{ fontSize: "13px" }}>{m.content}</div>
+                      {isFirstInRun && (
+                        <div
+                          style={{
+                            fontSize: "10.5px",
+                            fontWeight: 600,
+                            color: isMine ? "rgba(255,255,255,0.8)" : "var(--cc-primary)",
+                            marginBottom: "3px",
+                          }}
+                        >
+                          {m.senderAlias} · {formatTime(m.createdAt)}
+                        </div>
+                      )}
+                      <div style={{ fontSize: "13.5px", lineHeight: 1.45 }}>{m.content}</div>
                     </div>
                   );
                 })
@@ -439,15 +518,8 @@ export default function DMPanel({ user, onThreadsChange }) {
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Write a private message..."
                 maxLength={2000}
-                style={{
-                  flex: 1,
-                  padding: "9px 12px",
-                  borderRadius: "9px",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  background: "rgba(255,255,255,0.04)",
-                  color: "#fff",
-                  outline: "none",
-                }}
+                className="panel-input"
+                style={{ flex: 1 }}
               />
               <button type="submit" className="send-action-btn" disabled={!draft.trim()} aria-label="Send DM">
                 <Send size={15} />

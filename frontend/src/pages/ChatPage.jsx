@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle, X } from "lucide-react";
+import { BarChart3, GraduationCap, Mail, MessageCircle, Newspaper, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useSocket } from "../context/SocketContext.jsx";
+import { useTheme } from "../context/ThemeContext.jsx";
 import api, { readableError } from "../lib/api.js";
 import { canClusterMessages, formatDateDivider, isSameDay } from "../lib/utils.js";
 import ChatSidebar, {
@@ -23,6 +24,7 @@ import "./ChatPage.css";
 export default function ChatPage() {
   const { user, logout, updateUser } = useAuth();
   const { socket, isConnected } = useSocket();
+  const { theme, toggleTheme } = useTheme();
 
   const [channels, setChannels] = useState(() =>
     user?.role === "teacher" ? [] : DEFAULT_GLOBAL_CHANNELS
@@ -335,7 +337,7 @@ export default function ChatPage() {
   }, [messages, searchQuery]);
 
   return (
-    <div className="chat-app-shell">
+    <div className="chat-app-shell" data-theme={theme}>
       <ChatSidebar
         channels={channels}
         activeChannel={channel}
@@ -369,6 +371,8 @@ export default function ChatPage() {
           onSelectTab={setActiveTab}
           viewMode={viewMode}
           userRole={user?.role}
+          theme={theme}
+          onToggleTheme={toggleTheme}
           onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
           onOpenProfile={() => setIsProfileOpen(true)}
           isOnline={isOnline}
@@ -403,15 +407,48 @@ export default function ChatPage() {
               className="messages-scroll-area"
               aria-label={`#${activeChannel.label} conversation`}
             >
-              <div className="feed-intro-card">
-                <div className="feed-intro-icon">
-                  <activeChannel.icon size={24} />
+                <div className="feed-intro-card">
+                  <div className="feed-intro-icon">
+                    <activeChannel.icon size={22} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <span className="feed-intro-eyebrow">
+                      <GraduationCap size={12} />
+                      {activeChannel.kind === "subject"
+                        ? `Course Room${activeChannel.classCode ? ` · ${activeChannel.classCode}` : ""}${
+                            activeChannel.subjectCode ? ` · ${activeChannel.subjectCode}` : ""
+                          }`
+                        : "Campus Discussion Channel"}
+                    </span>
+                    <h2>Welcome to #{activeChannel.label}</h2>
+                    <p>{activeChannel.description}</p>
+                    <div className="feed-intro-actions">
+                      <button
+                        type="button"
+                        className="intro-chip-btn"
+                        onClick={() => setActiveTab("feed")}
+                      >
+                        <Newspaper size={13} /> Class Feed
+                      </button>
+                      <button
+                        type="button"
+                        className="intro-chip-btn"
+                        onClick={() => setActiveTab("polls")}
+                      >
+                        <BarChart3 size={13} /> Live Polls
+                      </button>
+                      {user?.role === "student" && (
+                        <button
+                          type="button"
+                          className="intro-chip-btn"
+                          onClick={() => setViewMode("dm")}
+                        >
+                          <Mail size={13} /> Message Faculty
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <h2>Welcome to #{activeChannel.label}</h2>
-                  <p>{activeChannel.description}</p>
-                </div>
-              </div>
 
               {error && (
                 <div
@@ -490,20 +527,19 @@ export default function ChatPage() {
               <div ref={bottomRef} style={{ height: "1px" }} />
             </section>
 
-            {typingUsers.length > 0 && (
-              <div
-                style={{
-                  padding: "4px 20px",
-                  fontSize: "12px",
-                  color: "#a5b4fc",
-                  fontStyle: "italic",
-                }}
-                aria-live="polite"
-              >
-                {typingUsers.map((u) => u.anonymousName).join(", ")}{" "}
-                {typingUsers.length === 1 ? "is" : "are"} typing...
-              </div>
-            )}
+              {typingUsers.length > 0 && (
+                <div className="typing-indicator-bar" aria-live="polite">
+                  <span className="typing-dots" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                  <span>
+                    {typingUsers.map((u) => u.anonymousName).join(", ")}{" "}
+                    {typingUsers.length === 1 ? "is" : "are"} typing…
+                  </span>
+                </div>
+              )}
 
             <MessageComposer
               channelName={activeChannel.label}
