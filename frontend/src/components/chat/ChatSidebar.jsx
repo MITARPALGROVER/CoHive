@@ -3,6 +3,7 @@ import {
   BookOpen,
   CalendarDays,
   LogOut,
+  Mail,
   MessageCircle,
   MessageSquarePlus,
   Settings2,
@@ -61,6 +62,8 @@ export function mapChannelItem(ch) {
     label: ch.name,
     description: ch.description || "Campus discussion room",
     kind: ch.kind || "global",
+    classCode: ch.classCode || "",
+    subjectCode: ch.subjectCode || "",
     icon: ICON_MAP[ch.slug] || BookOpen,
   };
 }
@@ -68,9 +71,11 @@ export function mapChannelItem(ch) {
 export default function ChatSidebar({
   channels = DEFAULT_GLOBAL_CHANNELS,
   activeChannel,
-  isAdminView = false,
+  viewMode = "channel", // "channel" | "admin" | "dm"
+  pendingDMCount = 0,
   onSelectChannel,
   onSelectAdmin,
+  onSelectDM,
   user,
   onOpenProfile,
   onLogout,
@@ -80,6 +85,7 @@ export default function ChatSidebar({
   const globalList = channels.filter((c) => c.kind !== "subject");
   const subjectList = channels.filter((c) => c.kind === "subject");
   const isStaff = user?.role === "admin" || user?.role === "teacher";
+  const canUseDM = user?.role === "student" || user?.role === "teacher";
 
   return (
     <>
@@ -117,50 +123,16 @@ export default function ChatSidebar({
         </div>
 
         <nav className="channel-nav" aria-label="Channels">
-          <span className="nav-section-title">
-            <span>Global Channels</span>
-            <span>{String(globalList.length).padStart(2, "0")}</span>
-          </span>
-
-          {globalList.map((item) => {
-            const Icon = item.icon || MessageCircle;
-            const isActive = !isAdminView && activeChannel === item.id;
-
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`channel-tab ${isActive ? "is-active" : ""}`}
-                onClick={() => {
-                  onSelectChannel(item.id);
-                  if (onClose) onClose();
-                }}
-                aria-current={isActive ? "true" : undefined}
-              >
-                <span className="channel-tab-icon">
-                  <Icon size={16} />
-                </span>
-
-                <span className="channel-tab-info">
-                  <span className="channel-tab-name">#{item.label}</span>
-                  <span className="channel-tab-desc">{item.description}</span>
-                </span>
-
-                {isActive && <span className="active-channel-indicator" />}
-              </button>
-            );
-          })}
-
-          {subjectList.length > 0 && (
+          {globalList.length > 0 && (
             <>
-              <span className="nav-section-title" style={{ marginTop: "12px" }}>
-                <span>Subject Rooms</span>
-                <span>{String(subjectList.length).padStart(2, "0")}</span>
+              <span className="nav-section-title">
+                <span>Global Channels</span>
+                <span>{String(globalList.length).padStart(2, "0")}</span>
               </span>
 
-              {subjectList.map((item) => {
-                const Icon = item.icon || BookOpen;
-                const isActive = !isAdminView && activeChannel === item.id;
+              {globalList.map((item) => {
+                const Icon = item.icon || MessageCircle;
+                const isActive = viewMode === "channel" && activeChannel === item.id;
 
                 return (
                   <button
@@ -178,7 +150,7 @@ export default function ChatSidebar({
                     </span>
 
                     <span className="channel-tab-info">
-                      <span className="channel-tab-name">{item.label}</span>
+                      <span className="channel-tab-name">#{item.label}</span>
                       <span className="channel-tab-desc">{item.description}</span>
                     </span>
 
@@ -189,30 +161,120 @@ export default function ChatSidebar({
             </>
           )}
 
+          <span className="nav-section-title" style={{ marginTop: globalList.length > 0 ? "12px" : "0" }}>
+            <span>
+              {user?.role === "teacher"
+                ? "Assigned Subjects"
+                : user?.role === "admin"
+                ? "All Class Subjects"
+                : `${user?.group || "Class"} Subjects`}
+            </span>
+            <span>{String(subjectList.length).padStart(2, "0")}</span>
+          </span>
+
+          {subjectList.length === 0 ? (
+            <div style={{ padding: "8px 12px", fontSize: "12px", color: "var(--sidebar-muted)" }}>
+              {user?.role === "teacher"
+                ? "No subjects assigned yet. Ask an admin to assign your classes."
+                : "No subject rooms linked to your class yet."}
+            </div>
+          ) : (
+            subjectList.map((item) => {
+              const Icon = item.icon || BookOpen;
+              const isActive = viewMode === "channel" && activeChannel === item.id;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`channel-tab ${isActive ? "is-active" : ""}`}
+                  onClick={() => {
+                    onSelectChannel(item.id);
+                    if (onClose) onClose();
+                  }}
+                  aria-current={isActive ? "true" : undefined}
+                >
+                  <span className="channel-tab-icon">
+                    <Icon size={16} />
+                  </span>
+
+                  <span className="channel-tab-info">
+                    <span className="channel-tab-name">{item.label}</span>
+                    <span className="channel-tab-desc">{item.description}</span>
+                  </span>
+
+                  {isActive && <span className="active-channel-indicator" />}
+                </button>
+              );
+            })
+          )}
+
+          {canUseDM && (
+            <>
+              <span className="nav-section-title" style={{ marginTop: "12px" }}>
+                <span>Direct Messages</span>
+                {pendingDMCount > 0 && (
+                  <span style={{ color: "#fbbf24" }}>{pendingDMCount} REQ</span>
+                )}
+              </span>
+
+              <button
+                type="button"
+                className={`channel-tab ${viewMode === "dm" ? "is-active" : ""}`}
+                onClick={() => {
+                  onSelectDM?.();
+                  if (onClose) onClose();
+                }}
+                aria-current={viewMode === "dm" ? "true" : undefined}
+              >
+                <span className="channel-tab-icon">
+                  <Mail size={16} />
+                </span>
+                <span className="channel-tab-info">
+                  <span className="channel-tab-name">
+                    {user?.role === "teacher" ? "Student DMs" : "DM Teachers"}
+                  </span>
+                  <span className="channel-tab-desc">
+                    {user?.role === "teacher"
+                      ? "Approve requests & reply"
+                      : "Request private teacher chat"}
+                  </span>
+                </span>
+                {viewMode === "dm" && <span className="active-channel-indicator" />}
+              </button>
+            </>
+          )}
+
           {isStaff && (
             <>
               <span className="nav-section-title" style={{ marginTop: "12px" }}>
-                <span>Management</span>
+                <span>Dashboard</span>
                 <span>{user.role.toUpperCase()}</span>
               </span>
 
               <button
                 type="button"
-                className={`channel-tab ${isAdminView ? "is-active" : ""}`}
+                className={`channel-tab ${viewMode === "admin" ? "is-active" : ""}`}
                 onClick={() => {
                   onSelectAdmin?.();
                   if (onClose) onClose();
                 }}
-                aria-current={isAdminView ? "true" : undefined}
+                aria-current={viewMode === "admin" ? "true" : undefined}
               >
                 <span className="channel-tab-icon">
                   <Shield size={16} />
                 </span>
                 <span className="channel-tab-info">
-                  <span className="channel-tab-name">Campus Panel</span>
-                  <span className="channel-tab-desc">Directory, classes & stats</span>
+                  <span className="channel-tab-name">
+                    {user?.role === "admin" ? "Admin Dashboard" : "Teacher Dashboard"}
+                  </span>
+                  <span className="channel-tab-desc">
+                    {user?.role === "admin"
+                      ? "Verify teachers, assign & view all"
+                      : "View your students & classes"}
+                  </span>
                 </span>
-                {isAdminView && <span className="active-channel-indicator" />}
+                {viewMode === "admin" && <span className="active-channel-indicator" />}
               </button>
             </>
           )}
@@ -238,8 +300,8 @@ export default function ChatSidebar({
             <Avatar name={user?.anonymousName || "V"} size={32} />
 
             <div className="profile-trigger-info">
-              <strong>{user?.anonymousName || "Student Member"}</strong>
-              <small>{user?.group || "Student"}</small>
+              <strong>{user?.anonymousName || "Member"}</strong>
+              <small>{user?.group || user?.role}</small>
             </div>
 
             <Settings2 size={16} style={{ color: "var(--sidebar-muted)", flexShrink: 0 }} />
@@ -247,7 +309,7 @@ export default function ChatSidebar({
 
           <div className="logout-strip">
             <span style={{ fontSize: "11px", color: "var(--sidebar-muted)" }}>
-              {user?.rollNumber || "Verified Student"}
+              {user?.rollNumber || "Verified Member"}
             </span>
             <button type="button" className="logout-btn" onClick={onLogout}>
               <LogOut size={14} /> Sign out

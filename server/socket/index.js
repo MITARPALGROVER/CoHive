@@ -1,6 +1,7 @@
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import Student from "../models/Student.js";
+import { canUserAccessChannel } from "../utils/channelAccess.js";
 
 const channelMembers = new Map(); // channel -> Set<userId>
 
@@ -41,25 +42,19 @@ export function initSocket(httpServer, allowedOrigins) {
         socket.handshake.auth?.token ||
         (socket.handshake.headers?.authorization || "").replace(/^Bearer\s+/i, "");
 
-      if (!token) {
-        return next(new Error("Authentication required."));
-      }
+      if (!token) return next(new Error("Authentication required."));
 
       const payload = jwt.verify(token, process.env.JWT_SECRET);
-      if (!payload?.sub) {
-        return next(new Error("Invalid token."));
-      }
+      if (!payload?.sub) return next(new Error("Invalid token."));
 
       const student = await Student.findById(payload.sub).lean();
-      if (!student || !student.isActive) {
-        return next(new Error("Account unavailable."));
+      if (!student || !student.isActive) return next(new Error("Account unavailable."));
+      if (student.role === "teacher" && !student.isVerified) {
+        return next(new Error("Teacher account pending admin verification."));
       }
 
-      socket.user = {
-        _id: String(student._id),
-        anonymousName: student.anonymousName,
-        role: student.role,
-      };
+      socket.user = student;
+      socket.userId = String(student._id);
       next();
     } catch {
       next(new Error("Session expired."));
@@ -67,12 +62,18 @@ export function initSocket(httpServer, allowedOrigins) {
   });
 
   io.on("connection", (socket) => {
-    const userId = socket.user._id;
+    const userId = socket.userId;
     const joinedChannels = new Set();
 
-    socket.on("channel:join", (rawChannel) => {
+    // Personal room for DM requests & approvals
+    socket.join(`user:${userId}`);
+
+    socket.on("channel:join", async (rawChannel) => {
       const channel = typeof rawChannel === "string" ? rawChannel.trim().toLowerCase() : "";
       if (!channel) return;
+
+      const allowed = await canUserAccessChannel(socket.user, channel);
+      if (!allowed) return;
 
       const room = `channel:${channel}`;
       socket.join(room);
@@ -94,9 +95,21 @@ export function initSocket(httpServer, allowedOrigins) {
       io.to(room).emit("channel:presence", { channel, onlineCount });
     });
 
+    socket.on("dm:join", (threadId) => {
+      if (typeof threadId === "string" && threadId.trim()) {
+        socket.join(`dm:${threadId.trim()}`);
+      }
+    });
+
+    socket.on("dm:leave", (threadId) => {
+      if (typeof threadId === "string" && threadId.trim()) {
+        socket.leave(`dm:${threadId.trim()}`);
+      }
+    });
+
     socket.on("typing:start", ({ channel: rawChannel } = {}) => {
       const channel = typeof rawChannel === "string" ? rawChannel.trim().toLowerCase() : "";
-      if (!channel) return;
+      if (!channel || !joinedChannels.has(channel)) return;
       socket.to(`channel:${channel}`).emit("typing:update", {
         channel,
         userId,
@@ -107,7 +120,7 @@ export function initSocket(httpServer, allowedOrigins) {
 
     socket.on("typing:stop", ({ channel: rawChannel } = {}) => {
       const channel = typeof rawChannel === "string" ? rawChannel.trim().toLowerCase() : "";
-      if (!channel) return;
+      if (!channel || !joinedChannels.has(channel)) return;
       socket.to(`channel:${channel}`).emit("typing:update", {
         channel,
         userId,

@@ -1,17 +1,9 @@
 import mongoose from "mongoose";
-import Message, { GLOBAL_CHANNELS } from "../models/Message.js";
-import Channel from "../models/Channel.js";
+import Message from "../models/Message.js";
+import { canUserAccessChannel } from "../utils/channelAccess.js";
 
 const MAX_MESSAGE_LENGTH = 2000;
 const ALLOWED_EMOJIS = ["👍", "❤️", "😂", "🔥", "🎉", "👀"];
-
-async function isKnownChannel(slug) {
-  if (!slug || typeof slug !== "string") return false;
-  const clean = slug.trim().toLowerCase();
-  if (GLOBAL_CHANNELS.includes(clean)) return true;
-  const exists = await Channel.exists({ slug: clean });
-  return Boolean(exists);
-}
 
 function emitChannelEvent(req, channel, event, payload) {
   const io = req.app.get("io");
@@ -31,8 +23,8 @@ export async function sendMessage(req, res) {
     }
 
     const channel = typeof rawChannel === "string" ? rawChannel.trim().toLowerCase() : "";
-    if (!(await isKnownChannel(channel))) {
-      return res.status(400).json({ message: "Unknown chat channel." });
+    if (!(await canUserAccessChannel(student, channel))) {
+      return res.status(403).json({ message: "You do not have access to this channel." });
     }
 
     const cleanContent = typeof content === "string" ? content.trim() : "";
@@ -92,8 +84,8 @@ export async function listMessages(req, res) {
         ? req.query.channel.trim().toLowerCase()
         : "general";
 
-    if (!(await isKnownChannel(channel))) {
-      return res.status(400).json({ message: "Unknown chat channel." });
+    if (!(await canUserAccessChannel(req.student, channel))) {
+      return res.status(403).json({ message: "You do not have access to this channel." });
     }
 
     const requestedLimit = Number.parseInt(req.query.limit, 10);

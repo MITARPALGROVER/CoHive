@@ -16,6 +16,7 @@ import ProfileModal from "../components/profile/ProfileModal.jsx";
 import FeedView from "../components/feed/FeedView.jsx";
 import PollsPanel from "../components/polls/PollsPanel.jsx";
 import AdminPanel from "../components/admin/AdminPanel.jsx";
+import DMPanel from "../components/dm/DMPanel.jsx";
 import { MessageStreamSkeleton } from "../components/ui/Skeleton.jsx";
 import "./ChatPage.css";
 
@@ -23,10 +24,13 @@ export default function ChatPage() {
   const { user, logout, updateUser } = useAuth();
   const { socket, isConnected } = useSocket();
 
-  const [channels, setChannels] = useState(DEFAULT_GLOBAL_CHANNELS);
+  const [channels, setChannels] = useState(() =>
+    user?.role === "teacher" ? [] : DEFAULT_GLOBAL_CHANNELS
+  );
   const [channel, setChannel] = useState("general");
   const [activeTab, setActiveTab] = useState("chat");
-  const [isAdminView, setIsAdminView] = useState(false);
+  const [viewMode, setViewMode] = useState("channel"); // "channel" | "admin" | "dm"
+  const [pendingDMCount, setPendingDMCount] = useState(0);
 
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -36,7 +40,6 @@ export default function ChatPage() {
   const [typingUsers, setTypingUsers] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Modals & Active Edit/Reply State
   const [editingId, setEditingId] = useState(null);
   const [replyingTo, setReplyingTo] = useState(null);
   const [pendingDeleteMsg, setPendingDeleteMsg] = useState(null);
@@ -48,32 +51,61 @@ export default function ChatPage() {
   const isPinnedToBottomRef = useRef(true);
 
   const activeChannel =
-    channels.find((item) => item.id === channel) || DEFAULT_GLOBAL_CHANNELS[0];
+    channels.find((item) => item.id === channel) ||
+    channels[0] ||
+    DEFAULT_GLOBAL_CHANNELS[0];
 
   const canModerate = user?.role === "admin" || user?.role === "moderator";
   const canAnnounce = ["teacher", "moderator", "admin"].includes(user?.role);
 
-  // Load user's global + subject channels
+  const handleDMThreadsChange = useCallback((list) => {
+    const pending = (list || []).filter((t) => t.status === "pending").length;
+    setPendingDMCount(pending);
+  }, []);
+
+  // Load user's accessible channels (students: global + own class subjects; teachers: assigned subjects only; admin: all)
   useEffect(() => {
     let mounted = true;
     api
       .get("/channels")
       .then(({ data }) => {
-        if (!mounted || !Array.isArray(data?.channels) || data.channels.length === 0) return;
-        setChannels(data.channels.map(mapChannelItem));
+        if (!mounted || !Array.isArray(data?.channels)) return;
+        const mapped = data.channels.map(mapChannelItem);
+        setChannels(mapped);
+
+        if (mapped.length > 0) {
+          setChannel((prev) =>
+            mapped.some((c) => c.id === prev) ? prev : mapped[0].id
+          );
+        } else if (user?.role === "teacher") {
+          setViewMode("admin");
+          setLoading(false);
+        }
       })
       .catch(() => {
-        // Keep default global channels on fallback
+        // Fallback only for non-teachers
       });
     return () => {
       mounted = false;
     };
-  }, [user?._id]);
+  }, [user?._id, user?.role]);
 
-  // Fetch messages for the active channel
+  // Load DM pending count initially for teachers/students
+  useEffect(() => {
+    if (user?.role !== "student" && user?.role !== "teacher") return;
+    api
+      .get("/dms")
+      .then(({ data }) => handleDMThreadsChange(data?.threads || []))
+      .catch(() => {});
+  }, [user?.role, handleDMThreadsChange]);
+
   const loadMessages = useCallback(
     async (showSkeleton = true) => {
-      if (isAdminView) return;
+      if (viewMode !== "channel" || !channel) return;
+      if (user?.role === "teacher" && channels.length === 0) {
+        setLoading(false);
+        return;
+      }
       if (showSkeleton) setLoading(true);
 
       try {
@@ -93,10 +125,9 @@ export default function ChatPage() {
         if (showSkeleton) setLoading(false);
       }
     },
-    [channel, isAdminView]
+    [channel, viewMode, user?.role, channels.length]
   );
 
-  // Online / Offline monitor
   useEffect(() => {
     function handleOnline() {
       setIsOnline(true);
@@ -113,16 +144,15 @@ export default function ChatPage() {
     };
   }, [loadMessages]);
 
-  // Load messages when switching channel
   useEffect(() => {
-    if (!isAdminView && activeTab === "chat") {
+    if (viewMode === "channel" && activeTab === "chat") {
       loadMessages(true);
     }
-  }, [loadMessages, isAdminView, activeTab]);
+  }, [loadMessages, viewMode, activeTab]);
 
   // Socket.IO room subscription & real-time chat events
   useEffect(() => {
-    if (!socket || isAdminView) return;
+    if (!socket || viewMode !== "channel" || !channel) return;
 
     socket.emit("channel:join", channel);
     setTypingUsers([]);
@@ -179,7 +209,7 @@ export default function ChatPage() {
       socket.off("channel:presence", onPresence);
       socket.off("typing:update", onTypingUpdate);
     };
-  }, [socket, channel, isAdminView, user?._id]);
+  }, [socket, channel, viewMode, user?._id]);
 
   function handleMessagesScroll() {
     const el = scrollAreaRef.current;
@@ -199,16 +229,16 @@ export default function ChatPage() {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [loading, activeTab, isAdminView]);
+  }, [loading, activeTab, viewMode]);
 
   useEffect(() => {
-    if (loading || activeTab !== "chat" || isAdminView) return;
+    if (loading || activeTab !== "chat" || viewMode !== "channel") return;
     const el = scrollAreaRef.current;
     if (!el) return;
     if (isPinnedToBottomRef.current) {
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
     }
-  }, [messages.length, loading, activeTab, isAdminView]);
+  }, [messages.length, loading, activeTab, viewMode]);
 
   useEffect(() => {
     isPinnedToBottomRef.current = true;
@@ -309,15 +339,20 @@ export default function ChatPage() {
       <ChatSidebar
         channels={channels}
         activeChannel={channel}
-        isAdminView={isAdminView}
+        viewMode={viewMode}
+        pendingDMCount={pendingDMCount}
         onSelectChannel={(nextId) => {
-          setIsAdminView(false);
+          setViewMode("channel");
           setChannel(nextId);
           setEditingId(null);
           setError("");
         }}
         onSelectAdmin={() => {
-          setIsAdminView(true);
+          setViewMode("admin");
+          setError("");
+        }}
+        onSelectDM={() => {
+          setViewMode("dm");
           setError("");
         }}
         user={user}
@@ -332,7 +367,8 @@ export default function ChatPage() {
           channelInfo={activeChannel}
           activeTab={activeTab}
           onSelectTab={setActiveTab}
-          isAdminView={isAdminView}
+          viewMode={viewMode}
+          userRole={user?.role}
           onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
           onOpenProfile={() => setIsProfileOpen(true)}
           isOnline={isOnline}
@@ -342,8 +378,17 @@ export default function ChatPage() {
           onSearchChange={setSearchQuery}
         />
 
-        {isAdminView ? (
-          <AdminPanel user={user} />
+        {viewMode === "admin" ? (
+          <AdminPanel
+            user={user}
+            onOpenChannel={(slug) => {
+              setViewMode("channel");
+              setChannel(slug);
+              setActiveTab("chat");
+            }}
+          />
+        ) : viewMode === "dm" ? (
+          <DMPanel user={user} onThreadsChange={handleDMThreadsChange} />
         ) : activeTab === "feed" ? (
           <FeedView channel={channel} user={user} />
         ) : activeTab === "polls" ? (

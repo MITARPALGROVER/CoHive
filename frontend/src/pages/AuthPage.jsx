@@ -15,7 +15,9 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { readableError } from "../lib/api.js";
 import { generateRandomAlias } from "../lib/utils.js";
 import {
+  getExpectedStudentEmail,
   getPasswordChecks,
+  VALID_CLASSES,
   validateAlias,
   validateEmail,
   validateGroup,
@@ -23,17 +25,19 @@ import {
   validateName,
   validatePassword,
   validateRollNumber,
+  validateStudentEmailMatch,
 } from "../lib/validation.js";
 import Input from "../components/ui/Input.jsx";
 import Button from "../components/ui/Button.jsx";
 import "./AuthPage.css";
 
 const initialForm = {
+  role: "student",
   name: "",
   rollNumber: "",
   email: "",
   password: "",
-  group: "",
+  group: "G22",
   anonymousName: "",
 };
 
@@ -45,6 +49,7 @@ export default function AuthPage({ mode }) {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const formRef = useRef(null);
 
   const { user, login, register } = useAuth();
@@ -54,20 +59,30 @@ export default function AuthPage({ mode }) {
     setFieldErrors({});
     setTouched({});
     setError("");
+    setSuccessMsg("");
   }, [mode]);
 
   if (user) return <Navigate to="/chat" replace />;
 
-  function validateSingleField(name, value) {
+  const isTeacherRegister = isRegister && form.role === "teacher";
+  const expectedEmailHint =
+    isRegister && !isTeacherRegister
+      ? getExpectedStudentEmail(form.name, form.rollNumber)
+      : "";
+
+  function validateSingleField(name, value, nextForm = form) {
     switch (name) {
       case "name":
         return isRegister ? validateName(value) : "";
       case "rollNumber":
         return isRegister ? validateRollNumber(value) : "";
       case "group":
-        return isRegister ? validateGroup(value) : "";
+        return isRegister && nextForm.role === "student" ? validateGroup(value) : "";
       case "email":
-        return isRegister ? validateEmail(value) : validateIdentifier(value);
+        if (!isRegister) return validateIdentifier(value);
+        return nextForm.role === "student"
+          ? validateStudentEmailMatch(value, nextForm.name, nextForm.rollNumber)
+          : validateEmail(value);
       case "password":
         return validatePassword(value, { isRegister });
       case "anonymousName":
@@ -109,7 +124,9 @@ export default function AuthPage({ mode }) {
 
   function validateAll() {
     const fields = isRegister
-      ? ["name", "rollNumber", "group", "email", "password", "anonymousName"]
+      ? isTeacherRegister
+        ? ["name", "rollNumber", "email", "password", "anonymousName"]
+        : ["name", "rollNumber", "group", "email", "password", "anonymousName"]
       : ["email", "password"];
 
     const nextErrors = {};
@@ -139,6 +156,7 @@ export default function AuthPage({ mode }) {
   async function submit(e) {
     e.preventDefault();
     setError("");
+    setSuccessMsg("");
 
     if (!validateAll()) return;
 
@@ -146,14 +164,24 @@ export default function AuthPage({ mode }) {
 
     try {
       if (isRegister) {
-        await register({
+        const res = await register({
+          role: form.role,
           name: form.name.trim(),
           rollNumber: form.rollNumber.trim().toUpperCase(),
           email: form.email.trim().toLowerCase(),
           password: form.password,
-          group: form.group.trim(),
+          group: form.role === "student" ? form.group.trim().toUpperCase() : "Faculty",
           anonymousName: form.anonymousName.trim() || undefined,
         });
+        if (res?.pendingVerification) {
+          setSuccessMsg(
+            res.message ||
+              "Teacher account created! An admin must verify your account before you can sign in."
+          );
+          setForm(initialForm);
+          setTouched({});
+          return;
+        }
       } else {
         await login({
           identifier: form.email.trim(),
@@ -217,6 +245,51 @@ export default function AuthPage({ mode }) {
           <form ref={formRef} onSubmit={submit} className="auth-form-grid" noValidate>
             {isRegister && (
               <>
+                <div
+                  role="radiogroup"
+                  aria-label="Account role"
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "8px",
+                    padding: "4px",
+                    borderRadius: "10px",
+                    background: "rgba(255,255,255,0.04)",
+                    border: "1px solid rgba(255,255,255,0.09)",
+                  }}
+                >
+                  {[
+                    { id: "student", label: "Student" },
+                    { id: "teacher", label: "Teacher (Admin Verified)" },
+                  ].map((opt) => {
+                    const active = form.role === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setForm((prev) => ({ ...prev, role: opt.id }));
+                          setFieldErrors({});
+                          setError("");
+                          setSuccessMsg("");
+                        }}
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: "7px",
+                          border: "none",
+                          cursor: "pointer",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          background: active ? "#4f46e5" : "transparent",
+                          color: active ? "#fff" : "#94a3b8",
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <div className="field-row-split">
                   <Input
                     label="Full Name"
@@ -225,7 +298,7 @@ export default function AuthPage({ mode }) {
                     onChange={update}
                     onBlur={handleBlur}
                     error={fieldErrors.name}
-                    placeholder="e.g. Alex Sharma"
+                    placeholder={isTeacherRegister ? "e.g. Dr. Rajesh Kumar" : "e.g. Satyam Godara"}
                     autoComplete="name"
                     required
                     minLength={2}
@@ -233,44 +306,71 @@ export default function AuthPage({ mode }) {
                   />
 
                   <Input
-                    label="Student Email"
+                    label={isTeacherRegister ? "Faculty Email" : "Chitkara Student Email"}
                     type="email"
                     name="email"
                     value={form.email}
                     onChange={update}
                     onBlur={handleBlur}
                     error={fieldErrors.email}
-                    placeholder="you@college.edu"
+                    placeholder={
+                      isTeacherRegister
+                        ? "faculty@chitkara.edu.in"
+                        : expectedEmailHint || "satyam1517.becse24@chitkara.edu.in"
+                    }
+                    helpText={
+                      !isTeacherRegister && expectedEmailHint
+                        ? `Expected: ${expectedEmailHint}`
+                        : undefined
+                    }
                     autoComplete="email"
                     required
                     maxLength={254}
                   />
                 </div>
 
-                <div className="field-row-split">
+                <div className={isTeacherRegister ? undefined : "field-row-split"}>
                   <Input
-                    label="Roll Number"
+                    label={isTeacherRegister ? "Faculty ID" : "Roll Number"}
                     name="rollNumber"
                     value={form.rollNumber}
                     onChange={update}
                     onBlur={handleBlur}
                     error={fieldErrors.rollNumber}
-                    placeholder="e.g. 24CSE102"
+                    placeholder={isTeacherRegister ? "e.g. TCH003" : "e.g. 2410991517"}
                     required
                     maxLength={40}
                   />
 
-                  <Input
-                    label="Class / Section"
-                    name="group"
-                    value={form.group}
-                    onChange={update}
-                    onBlur={handleBlur}
-                    error={fieldErrors.group}
-                    placeholder="e.g. CSE-A"
-                    required
-                    maxLength={60}
-                  />
+                  {!isTeacherRegister && (
+                    <div className="field-group">
+                      <label htmlFor="class-select">
+                        <span>
+                          Class / Section <span className="required-mark">*</span>
+                        </span>
+                      </label>
+                      <select
+                        id="class-select"
+                        name="group"
+                        value={form.group}
+                        onChange={update}
+                        onBlur={handleBlur}
+                        className={`input-field ${fieldErrors.group ? "has-error" : ""}`}
+                        required
+                      >
+                        {VALID_CLASSES.map((cls) => (
+                          <option key={cls} value={cls} style={{ background: "#141326", color: "#fff" }}>
+                            {cls} (CSE-24 Sem-4)
+                          </option>
+                        ))}
+                      </select>
+                      {fieldErrors.group && (
+                        <span className="field-error" role="alert">
+                          {fieldErrors.group}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -357,6 +457,12 @@ export default function AuthPage({ mode }) {
                   </button>
                 }
               />
+            )}
+
+            {successMsg && (
+              <div className="alert-banner success" role="status">
+                <span>{successMsg}</span>
+              </div>
             )}
 
             {error && (

@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import Post from "../models/Post.js";
+import { canUserAccessChannel } from "../utils/channelAccess.js";
 
 function emitPostEvent(req, channel, event, payload) {
   const io = req.app.get("io");
@@ -11,6 +12,9 @@ function emitPostEvent(req, channel, event, payload) {
 export async function listPosts(req, res, next) {
   try {
     const channel = (req.params.channelId || "general").trim().toLowerCase();
+    if (!(await canUserAccessChannel(req.student, channel))) {
+      return res.status(403).json({ message: "You do not have access to this channel." });
+    }
     const sort = req.query.sort === "votes" ? "votes" : "recent";
 
     const posts = await Post.find({ channel }).sort({ createdAt: -1 }).limit(100);
@@ -29,6 +33,9 @@ export async function listPosts(req, res, next) {
 export async function createPost(req, res, next) {
   try {
     const channel = (req.params.channelId || "general").trim().toLowerCase();
+    if (!(await canUserAccessChannel(req.student, channel))) {
+      return res.status(403).json({ message: "You do not have access to this channel." });
+    }
     const { title, content } = req.body || {};
 
     const cleanContent = typeof content === "string" ? content.trim() : "";

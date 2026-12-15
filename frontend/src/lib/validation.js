@@ -62,11 +62,32 @@ export function validateRollNumber(value) {
   return "";
 }
 
+export const VALID_CLASSES = ["G22", "G23", "G24", "G25", "G26"];
+
+export function getExpectedStudentEmail(name, rollNumber) {
+  const firstWord = (name || "").trim().split(/\s+/)[0].replace(/[^a-zA-Z]/g, "").toLowerCase();
+  const last4 = (rollNumber || "").trim().toLowerCase().slice(-4);
+  if (!firstWord || last4.length < 4) return "";
+  return `${firstWord}${last4}.becse24@chitkara.edu.in`;
+}
+
+export function validateStudentEmailMatch(email, name, rollNumber) {
+  const baseErr = validateEmail(email);
+  if (baseErr) return baseErr;
+  const expected = getExpectedStudentEmail(name, rollNumber);
+  if (!expected) {
+    return "Enter your full name and roll number first to verify your Chitkara email.";
+  }
+  if (email.trim().toLowerCase() !== expected) {
+    return `Email must be ${expected} (first name + last 4 digits of roll number).`;
+  }
+  return "";
+}
+
 export function validateGroup(value) {
-  const clean = (value || "").trim();
-  if (!clean) return "Class / section is required.";
-  if (clean.length < 2) return "Class / section must be at least 2 characters.";
-  if (clean.length > 60) return "Class / section must be 60 characters or fewer.";
+  const clean = (value || "").trim().toUpperCase();
+  if (!clean) return "Please select your class (G22–G26).";
+  if (!VALID_CLASSES.includes(clean)) return "Class must be one of G22, G23, G24, G25, or G26.";
   return "";
 }
 

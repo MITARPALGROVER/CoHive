@@ -5,6 +5,8 @@ import ClassModel from "../models/Class.js";
 import Subject from "../models/Subject.js";
 import { makeAlias, normalizeAlias, isValidAlias } from "../utils/alias.js";
 
+const VALID_CLASSES = ["G22", "G23", "G24", "G25", "G26"];
+
 function signToken(student) {
   return jwt.sign(
     { sub: String(student._id), role: student.role },
@@ -20,17 +22,33 @@ function sendAuthResponse(res, student, status = 200) {
   });
 }
 
-export async function register(req, res) {
-  const { name, rollNumber, email, password, group, anonymousName } = req.body || {};
+function expectedStudentEmail(fullName, rollNumber) {
+  const firstWord = (fullName || "").trim().split(/\s+/)[0].replace(/[^a-zA-Z]/g, "").toLowerCase();
+  const cleanRoll = (rollNumber || "").trim().toLowerCase();
+  const last4 = cleanRoll.slice(-4);
+  if (!firstWord || last4.length < 4) return null;
+  return `${firstWord}${last4}.becse24@chitkara.edu.in`;
+}
 
-  if (![name, rollNumber, email, password, group].every((value) => typeof value === "string" && value.trim())) {
-    return res.status(400).json({ message: "Name, roll number, email, password, and class/group are required." });
+export async function register(req, res) {
+  const { name, rollNumber, email, password, group, anonymousName, role: rawRole } = req.body || {};
+  const role = rawRole === "teacher" ? "teacher" : "student";
+
+  const requiredFields = role === "student" ? [name, rollNumber, email, password, group] : [name, rollNumber, email, password];
+  if (!requiredFields.every((value) => typeof value === "string" && value.trim())) {
+    return res.status(400).json({
+      message:
+        role === "student"
+          ? "Name, roll number, email, password, and class (G22–G26) are required."
+          : "Name, faculty ID, email, and password are required.",
+    });
   }
+
   if (name.trim().length < 2 || name.trim().length > 80) {
     return res.status(400).json({ message: "Name must be between 2 and 80 characters." });
   }
-  if (rollNumber.trim().length > 40 || group.trim().length > 60) {
-    return res.status(400).json({ message: "Roll number or class/group is too long." });
+  if (rollNumber.trim().length > 40) {
+    return res.status(400).json({ message: "Roll number / ID is too long." });
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
     return res.status(400).json({ message: "Enter a valid email address." });
@@ -40,12 +58,31 @@ export async function register(req, res) {
   }
   if (anonymousName !== undefined && anonymousName !== null && anonymousName !== "") {
     if (typeof anonymousName !== "string" || !isValidAlias(anonymousName.trim())) {
-      return res.status(400).json({ message: "Anonymous name must be 3–24 characters: letters, numbers, underscores, or hyphens." });
+      return res.status(400).json({
+        message: "Anonymous name must be 3–24 characters: letters, numbers, underscores, or hyphens.",
+      });
     }
   }
 
   const cleanEmail = email.trim().toLowerCase();
   const cleanRoll = rollNumber.trim().toUpperCase();
+  let cleanGroup = "Faculty";
+
+  if (role === "student") {
+    cleanGroup = group.trim().toUpperCase();
+    if (!VALID_CLASSES.includes(cleanGroup)) {
+      return res.status(400).json({ message: "Please select a valid class from G22 to G26." });
+    }
+
+    const expected = expectedStudentEmail(name, cleanRoll);
+    if (!expected || cleanEmail !== expected) {
+      return res.status(400).json({
+        message: expected
+          ? `Student email must match ${expected} (first name + last 4 digits of roll number).`
+          : "Enter your full name and at least 4-character roll number so your Chitkara email can be verified.",
+      });
+    }
+  }
 
   const existing = await Student.findOne({
     $or: [{ email: cleanEmail }, { rollNumber: cleanRoll }],
@@ -53,25 +90,26 @@ export async function register(req, res) {
 
   if (existing) {
     return res.status(409).json({
-      message: existing.email === cleanEmail
-        ? "An account with this email already exists."
-        : "This roll number is already registered.",
+      message:
+        existing.email === cleanEmail
+          ? "An account with this email already exists."
+          : "This roll number / ID is already registered.",
     });
   }
 
   const passwordHash = await bcrypt.hash(password, Number(process.env.BCRYPT_ROUNDS) || 12);
-  const requestedAlias = typeof anonymousName === "string" && anonymousName.trim()
-    ? anonymousName.trim()
-    : null;
+  const requestedAlias =
+    typeof anonymousName === "string" && anonymousName.trim() ? anonymousName.trim() : null;
 
-  // Link matching class and subjects if the class code exists
-  const cleanGroup = group.trim();
-  const matchedClass = await ClassModel.findOne({ code: cleanGroup.toUpperCase() }).lean();
-  const matchedSubjects = matchedClass
-    ? await Subject.find({ classRefs: matchedClass._id }).select("_id").lean()
-    : [];
+  let matchedClass = null;
+  let matchedSubjects = [];
+  if (role === "student") {
+    matchedClass = await ClassModel.findOne({ code: cleanGroup }).lean();
+    matchedSubjects = matchedClass
+      ? await Subject.find({ classRefs: matchedClass._id }).select("_id").lean()
+      : [];
+  }
 
-  // A unique index is the final authority; retry generated aliases on collision.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const alias = requestedAlias || makeAlias();
     const aliasKey = normalizeAlias(alias);
@@ -85,23 +123,38 @@ export async function register(req, res) {
         group: cleanGroup,
         anonymousName: alias,
         anonymousNameKey: aliasKey,
+        role,
+        isVerified: role !== "teacher",
         classRef: matchedClass?._id || null,
         subjectRefs: matchedSubjects.map((s) => s._id),
       });
+
+      if (role === "teacher") {
+        return res.status(201).json({
+          pendingVerification: true,
+          message:
+            "Teacher registration submitted! An admin must verify your account and assign your classes before you can sign in.",
+        });
+      }
+
       return sendAuthResponse(res, student, 201);
     } catch (error) {
       if (error?.code === 11000) {
         const field = Object.keys(error.keyPattern || {})[0];
         if (field === "anonymousNameKey" && !requestedAlias) continue;
         if (field === "anonymousNameKey") {
-          return res.status(409).json({ message: "That anonymous name is already taken. Please choose another." });
+          return res.status(409).json({
+            message: "That anonymous name is already taken. Please choose another.",
+          });
         }
       }
       throw error;
     }
   }
 
-  return res.status(500).json({ message: "Couldn't generate an available anonymous name. Please try again." });
+  return res.status(500).json({
+    message: "Couldn't generate an available anonymous name. Please try again.",
+  });
 }
 
 export async function login(req, res) {
@@ -120,6 +173,13 @@ export async function login(req, res) {
   const student = await Student.findOne(query).select("+passwordHash");
   if (!student || !student.isActive || !(await bcrypt.compare(password, student.passwordHash))) {
     return res.status(401).json({ message: "Incorrect credentials or password." });
+  }
+
+  if (student.role === "teacher" && !student.isVerified) {
+    return res.status(403).json({
+      message:
+        "Your teacher account is pending admin verification. Please wait for an admin to verify and assign your classes.",
+    });
   }
 
   return sendAuthResponse(res, student);

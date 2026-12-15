@@ -2,6 +2,7 @@ import React from "react";
 import {
   BarChart3,
   Hash,
+  Mail,
   Menu,
   MessageSquare,
   Newspaper,
@@ -24,7 +25,8 @@ export default function ChatHeader({
   channelInfo,
   activeTab,
   onSelectTab,
-  isAdminView = false,
+  viewMode = "channel",
+  userRole = "student",
   onOpenMobileMenu,
   onOpenProfile,
   isOnline = true,
@@ -33,6 +35,10 @@ export default function ChatHeader({
   searchQuery = "",
   onSearchChange,
 }) {
+  const isChannelView = viewMode === "channel";
+  const isAdminView = viewMode === "admin";
+  const isDMView = viewMode === "dm";
+
   return (
     <header className="chat-top-header" style={{ flexWrap: "wrap", gap: "10px" }}>
       <div className="chat-header-channel">
@@ -46,13 +52,21 @@ export default function ChatHeader({
         </button>
 
         <div className="channel-hash-pill">
-          {isAdminView ? <Shield size={18} /> : <Hash size={18} />}
+          {isAdminView ? <Shield size={18} /> : isDMView ? <Mail size={18} /> : <Hash size={18} />}
         </div>
 
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <h1 style={{ margin: 0 }}>{isAdminView ? "Admin & Faculty Panel" : channelInfo.label}</h1>
-            {!isAdminView && (
+            <h1 style={{ margin: 0 }}>
+              {isAdminView
+                ? userRole === "admin"
+                  ? "Admin Dashboard"
+                  : "Teacher Dashboard"
+                : isDMView
+                ? "Direct Messages"
+                : channelInfo.label}
+            </h1>
+            {isChannelView && (
               <span
                 title={isSocketConnected ? "Real-time WebSocket connected" : "Connecting WebSocket..."}
                 style={{
@@ -72,7 +86,7 @@ export default function ChatHeader({
                 <span>{isSocketConnected ? "Live" : isOnline ? "Syncing" : "Offline"}</span>
               </span>
             )}
-            {!isAdminView && onlineCount > 0 && (
+            {isChannelView && onlineCount > 0 && (
               <span
                 style={{
                   display: "inline-flex",
@@ -89,14 +103,18 @@ export default function ChatHeader({
           </div>
           <p style={{ margin: 0 }}>
             {isAdminView
-              ? "Manage students, teachers, classes, and campus activity"
+              ? userRole === "admin"
+                ? "Verify teachers, assign class-subject groups, and view all students"
+                : "View your assigned classes and student details"
+              : isDMView
+              ? "Private Student ↔ Teacher messaging with request approval"
               : channelInfo.description}
           </p>
         </div>
       </div>
 
       <div className="chat-header-actions" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-        {!isAdminView && (
+        {isChannelView && (
           <div
             role="tablist"
             aria-label="Channel views"
@@ -142,7 +160,7 @@ export default function ChatHeader({
           </div>
         )}
 
-        {!isAdminView && activeTab === "chat" && onSearchChange && (
+        {isChannelView && activeTab === "chat" && onSearchChange && (
           <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
             <Search
               size={13}

@@ -9,6 +9,7 @@ import messageRoute from "./routes/messageRoutes.js";
 import postRoute from "./routes/posts.js";
 import pollRoute from "./routes/polls.js";
 import adminRoute from "./routes/admin.js";
+import dmRoute from "./routes/dms.js";
 import { initSocket } from "./socket/index.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 
@@ -43,6 +44,7 @@ app.use("/api/messages", messageRoute);
 app.use("/api/posts", postRoute);
 app.use("/api/polls", pollRoute);
 app.use("/api/admin", adminRoute);
+app.use("/api/dms", dmRoute);
 
 app.get("/api/health", (_, res) => {
   res.status(200).json({ status: "ok", time: new Date() });

@@ -6,8 +6,11 @@ const channelSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     description: { type: String, trim: true, default: "", maxlength: 200 },
     kind: { type: String, enum: ["global", "subject"], default: "global" },
+    classCode: { type: String, trim: true, uppercase: true, default: "" },
+    subjectCode: { type: String, trim: true, uppercase: true, default: "" },
     subjectRef: { type: mongoose.Schema.Types.ObjectId, ref: "Subject", default: null },
     classRefs: [{ type: mongoose.Schema.Types.ObjectId, ref: "Class" }],
+    teacherRefs: [{ type: mongoose.Schema.Types.ObjectId, ref: "Student" }],
   },
   { timestamps: true }
 );

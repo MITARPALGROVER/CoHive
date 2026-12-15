@@ -65,6 +65,9 @@ export function AuthProvider({ children }) {
 
   async function register(details) {
     const { data } = await api.post("/auth/register", details);
+    if (data?.pendingVerification) {
+      return data;
+    }
     localStorage.setItem("vox_token", data.token);
     localStorage.setItem("vox_user", JSON.stringify(data.user));
     setUser(data.user);
