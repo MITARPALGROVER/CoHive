@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Megaphone, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
 import Avatar from "../ui/Avatar.jsx";
 import Button from "../ui/Button.jsx";
@@ -25,6 +25,23 @@ export default function MessageItem({
   const [editError, setEditError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const editTextareaRef = useRef(null);
+
+  useEffect(() => {
+    const el = editTextareaRef.current;
+    if (!isEditing || !el) return;
+    el.style.height = "auto";
+    const maxH = 360;
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 24), maxH)}px`;
+    el.style.overflowY = el.scrollHeight > maxH ? "auto" : "hidden";
+  }, [isEditing, editText]);
+
+  useEffect(() => {
+    const el = editTextareaRef.current;
+    if (!isEditing || !el) return;
+    const len = el.value.length;
+    el.setSelectionRange(len, len);
+  }, [isEditing]);
 
   const authorName =
     message.anonymousName ||
@@ -92,10 +109,33 @@ export default function MessageItem({
         )}
 
         {isEditing ? (
-          <div className={`edit-editor-box ${editError ? "has-error" : ""}`}>
+          <div
+            className={`message-bubble edit-editor-box ${isAnnouncement ? "is-announcement" : ""} ${
+              editError ? "has-error" : ""
+            }`}
+          >
+            {isAnnouncement && (
+              <div className="announcement-title-row">
+                <div className="announcement-title">
+                  <Megaphone size={13} />
+                  <span>{message.announcementMeta?.title || "Campus Announcement"}</span>
+                </div>
+                <span className="announcement-tag">Notice</span>
+              </div>
+            )}
+
+            {message.replyTo?.messageId && (
+              <div className="message-reply-quote">
+                <strong>{message.replyTo.anonymousName}: </strong>
+                <span>{message.replyTo.content}</span>
+              </div>
+            )}
+
             <textarea
+              ref={editTextareaRef}
               className="edit-textarea"
               value={editText}
+              rows={1}
               onChange={(e) => {
                 setEditText(e.target.value);
                 if (editError) setEditError("");
